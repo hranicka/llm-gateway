@@ -3,7 +3,7 @@
 #
 # Merges config/opencode/opencode.json (providers, models, agents, LSP) into
 # ~/.config/opencode/opencode.json (OPENCODE_CONFIG_DIR overrides the directory).
-# Live-only providers (e.g. cf-gateway with credentials) and live-only
+# Live-only providers (e.g. cloud/gateway providers with credentials) and live-only
 # top-level keys are preserved, while repo-managed keys (lsp, model,
 # small_model, compaction, permission, agent, and repo-defined providers) are
 # updated from the repo. A differing live file is kept as
