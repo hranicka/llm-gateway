@@ -23,25 +23,25 @@ models:
   # Machine: gem12 — AMD Ryzen 7 8845HS (8c/16t) + 32GB RAM.
   # eGPU:   16GB NVIDIA RTX 5060 Ti over OCuLink (PCIe direct, high bandwidth).
 
-  # MoE (35B A3B + 20.5B n-gram engram + 2B MTP): Unsloth Dynamic UD-Q4_K_M
+  # MoE (35B A3B + 20.5B n-gram engram): Unsloth Dynamic UD-Q4_K_M
   # (23.66 GB File 1 + 11.52 GB IQ4_NL engram File 2).
-  # - Non-MoE weights + MTP (~2.4 GiB) + 262K KV/DeltaNet (~3.5 GiB at q8_0 K /
-  #   q4_0 V + q4_0 MTP draft KV) + dual compute buffers at ubatch 2048 (~4.7 GiB
-  #   for main + MTP contexts) stay in 16 GB VRAM, leaving room for a 4.5 GiB
-  #   ClassLRU GPU expert cache (--moe-cache-mib 4608). Measured on gem12 with
-  #   mmproj-BF16: 15,142 MiB used / 761 MiB free VRAM, 4.1 GiB RAM used (26 GiB
-  #   available).
+  # - Non-MoE weights (~2.4 GiB) + 262K KV/DeltaNet (~2.9 GiB at q8_0 K / q4_0 V)
+  #   + single compute buffer at ubatch 4096 (~4.0 GiB) stay in 16 GB VRAM,
+  #   leaving room for a 5.25 GiB ClassLRU GPU expert cache (--moe-cache-mib 5376).
+  #   MTP is omitted intentionally: verifying 2-3 draft tokens on OCuLink MoE
+  #   causes extra CPU expert misses and steals ~2.5-4.8 GiB of VRAM for the
+  #   draft compute/KV buffers without beating No-MTP decode; dropping MTP gives
+  #   +47% prefill (1,051 t/s vs 715 t/s) and faster prose decode (57.6 vs 54.0
+  #   t/s). Measured on gem12 with mmproj-BF16: 15,006 MiB used / 897 MiB free
+  #   VRAM, 4.1 GiB RAM used (26 GiB available), 58.8 t/s code / 57.6 t/s prose
+  #   decode, 1,051.0 t/s pp4185 prefill.
   # - Routed experts (~19.0 GiB) stay in host RAM (--cpu-moe); on PCIe 4.0 x4
   #   OCuLink with non-pinned mmap, Ryzen 8845HS computes 95% of cache misses on
   #   CPU while GPU runs hits and uploads 5% (--moe-cache-cpu-share 0.95).
-  #   Measured on gem12: ~65 t/s decode, ~722 t/s pp4185 prefill (vs 26-31 t/s
-  #   at cpu-share 0.0, 374 t/s prefill at ubatch 512, and 51-54 t/s decode at
-  #   ubatch 4096 where compute buffers shrink the MoE cache to 2048 MiB).
   # - The 20.5B per-layer n-gram engram table stays on NVMe SSD and is read on
   #   demand (--load-mode mmap --lazy-mode on -ot per_layer_token_embd=CPU).
   # - --fit off is required when --cpu-moe / -ot set tensor buffer overrides.
-  # - Built-in MTP speculative decoding at depth 2 (--spec-type draft-mtp
-  #   --spec-draft-n-max 2) + CPU-offloaded vision mmproj.
+  # - CPU-offloaded vision mmproj (--mmproj-auto --no-mmproj-offload).
   # - Qwen4 chat template accepts reasoning_effort: xhigh, high (default),
   #   low, off ("medium" raises an exception).
   qwen-4-35b-a3b:
@@ -49,16 +49,14 @@ models:
       llama-server
       -hf unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_M
       --fit off --n-gpu-layers 999 --cpu-moe
-      --moe-cache-mib 4608 --moe-cache-cpu-share 0.95
+      --moe-cache-mib 5376 --moe-cache-cpu-share 0.95
       --load-mode mmap --lazy-mode on -ot per_layer_token_embd=CPU
-      --spec-type draft-mtp --spec-draft-n-max 2
-      --spec-draft-type-k q4_0 --spec-draft-type-v q4_0
       --parallel 1 --threads 8 --threads-batch 8
       --ctx-size 262144 --cont-batching
       --cache-type-k q8_0 --cache-type-v q4_0
       --flash-attn on --mmproj-auto --no-mmproj-offload
       --image-max-tokens 1024 --image-min-tokens 1024 --jinja
-      --batch-size 4096 --ubatch-size 2048
+      --batch-size 4096 --ubatch-size 4096
       --ctx-checkpoints 32 --checkpoint-min-step 2048
       --temp 1.0 --top-p 0.95 --top-k 20 --min-p 0.0 --presence-penalty 0.0 --repeat-penalty 1.0
       --chat-template-kwargs '{"reasoning_effort":"high"}'
