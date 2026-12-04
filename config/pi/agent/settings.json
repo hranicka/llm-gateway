@@ -1,7 +1,7 @@
 {
   "defaultProvider": "network-gem12",
-  "defaultModel": "qwen-3.8-27b-exl3",
-  "defaultThinkingLevel": "medium",
+  "defaultModel": "qwen-4-35b-a3b",
+  "defaultThinkingLevel": "high",
   "thinkingBudgets": {
     "minimal": 4000,
     "low": 4000,

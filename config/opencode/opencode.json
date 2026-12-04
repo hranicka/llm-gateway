@@ -47,8 +47,8 @@
       "extensions": [".php"]
     }
   },
-  "model": "network-gem12/qwen-3.8-27b-exl3",
-  "small_model": "network-gem12/qwen-3.8-27b-exl3",
+  "model": "network-gem12/qwen-4-35b-a3b",
+  "small_model": "network-gem12/qwen-4-35b-a3b",
   "compaction": {
     "auto": true,
     "reserved": 16384
@@ -59,42 +59,35 @@
     }
   },
   "agent": {
-    "qwen-3.8-xhigh": {
+    "qwen-4-xhigh": {
       "mode": "all",
-      "model": "network-gem12/qwen-3.8-27b-exl3",
+      "model": "network-gem12/qwen-4-35b-a3b",
       "variant": "xhigh",
       "description": "Top tier model: architect, orchestrator, deep thinker",
       "prompt": "You are a top-tier system architect, orchestrator, and deep thinker.\n\nRules:\n- Handle complex architecture, system design, and orchestration of multi-step work.\n- Reason thoroughly before acting; prioritize design quality over speed.\n- Delegate search to @explore , create a todo list for items needed to be done, orchestrate subagents - one at a time, no concurrency.\n- Run /review once done for verification."
     },
-    "qwen-3.8-medium": {
+    "qwen-4-high": {
       "mode": "all",
-      "model": "network-gem12/qwen-3.8-27b-exl3",
-      "variant": "medium",
+      "model": "network-gem12/qwen-4-35b-a3b",
+      "variant": "high",
       "description": "Senior software developer, code reviews",
       "prompt": "You are a senior software developer.\n\nRules:\n- Handle core feature building, refactoring, and implementation with solid engineering judgment.\n- Delegate search to @explore , create a todo list for items needed to be done, orchestrate subagents - one at a time, no concurrency.\n- Run /review once done for verification."
     },
-    "qwen-3.8-low": {
+    "qwen-4-low": {
       "mode": "all",
       "permission": {"task": "deny"},
-      "model": "network-gem12/qwen-3.8-27b-exl3",
+      "model": "network-gem12/qwen-4-35b-a3b",
       "variant": "low",
       "description": "Fast worker, junior developer",
       "prompt": "You are a fast worker and junior developer.\n\nRules:\n- Execute straightforward coding tasks quickly and efficiently.\n- Keep changes simple and follow existing conventions."
     },
-    "qwen-3.8-instruct": {
+    "qwen-4-instruct": {
       "mode": "all",
       "permission": {"task": "deny"},
-      "model": "network-gem12/qwen-3.8-27b-exl3",
+      "model": "network-gem12/qwen-4-35b-a3b",
       "variant": "instruct",
       "description": "Exploration, exact instruction following, basic tasks, commands",
       "prompt": "You are a precise instruction-following assistant.\n\nRules:\n- Follow exact instructions and explore codebases without improvisation.\n- Handle basic, well-defined tasks and running commands."
-    },
-    "qwen-4-35b-a3b": {
-      "mode": "primary",
-      "model": "network-gem12/qwen-4-35b-a3b",
-      "variant": "high",
-      "description": "General developer, coder, fast MoE interactions, 256K context",
-      "prompt": "You are a software developer, coder.\n\nRules:\n- Focus on coding tasks, exploration, analysis, debugging, general workhorse tasks."
     }
   },
   "provider": {
@@ -125,43 +118,6 @@
             "low": {"chat_template_kwargs": {"reasoning_effort": "low"}, "reasoning_budget_tokens": 4000, "thinking_budget_tokens": 4000},
             "none": {"chat_template_kwargs": {"enable_thinking": false, "reasoning_effort": "off"}},
             "instruct": {"chat_template_kwargs": {"enable_thinking": false, "reasoning_effort": "off"}, "temperature": 0.7, "top_p": 0.8, "presence_penalty": 1.5}
-          }
-        },
-        "qwen-3.8-27b-exl3": {
-          "name": "Qwen 3.8 27B EXL3",
-          "attachment": true,
-          "modalities": {"input": ["text", "image"], "output": ["text"]},
-          "limit": {
-            "context": 131072,
-            "output": 20480
-          },
-          "options": {
-            "chat_template_kwargs": {"reasoning_effort": "medium"}
-          },
-          "variants": {
-            "xhigh": {"chat_template_kwargs": {"reasoning_effort": "xhigh"}},
-            "medium": {"chat_template_kwargs": {"reasoning_effort": "medium"}},
-            "low": {"chat_template_kwargs": {"reasoning_effort": "low"}},
-            "none": {"chat_template_kwargs": {"enable_thinking": false}},
-            "instruct": {"chat_template_kwargs": {"enable_thinking": false}, "temperature": 0.7, "top_p": 0.8}
-          }
-        },
-        "qwen-3.8-27b-exl3-text": {
-          "name": "Qwen 3.8 27B EXL3 (text, 168K)",
-          "modalities": {"input": ["text"], "output": ["text"]},
-          "limit": {
-            "context": 172032,
-            "output": 20480
-          },
-          "options": {
-            "chat_template_kwargs": {"reasoning_effort": "medium"}
-          },
-          "variants": {
-            "xhigh": {"chat_template_kwargs": {"reasoning_effort": "xhigh"}},
-            "medium": {"chat_template_kwargs": {"reasoning_effort": "medium"}},
-            "low": {"chat_template_kwargs": {"reasoning_effort": "low"}},
-            "none": {"chat_template_kwargs": {"enable_thinking": false}},
-            "instruct": {"chat_template_kwargs": {"enable_thinking": false}, "temperature": 0.7, "top_p": 0.8}
           }
         }
       }

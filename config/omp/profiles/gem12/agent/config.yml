@@ -1,18 +1,16 @@
 modelRoles:
   # Same roles as Pi's network-gem12 subagent profile (config/pi/agent/subagent-roles.json):
-  # every role rides the text-only qwen-3.8-27b-exl3-text and only the effort
-  # varies (a model switch reloads the backend, ~1-2.5 min). default = worker,
-  # plan/slow = planner, task/smol/commit = scout, tiny = instruct (thinking off).
-  default: network-gem12/qwen-3.8-27b-exl3-text:medium
-  plan: network-gem12/qwen-3.8-27b-exl3-text:xhigh
-  slow: network-gem12/qwen-3.8-27b-exl3-text:xhigh
-  task: network-gem12/qwen-3.8-27b-exl3-text:low
-  smol: network-gem12/qwen-3.8-27b-exl3-text:low
-  tiny: network-gem12/qwen-3.8-27b-exl3-text:off
-  commit: network-gem12/qwen-3.8-27b-exl3-text:low
-  # Vision role: the text-only model cannot read images, so this is the one
-  # role that swaps to qwen-3.8-27b-exl3 (vision tower on the GPU).
-  vision: network-gem12/qwen-3.8-27b-exl3:low
+  # every role rides qwen-4-35b-a3b (which includes vision mmproj, so no role
+  # swaps the backend) and only the reasoning effort varies. default = worker,
+  # plan/slow = planner, task/smol/commit/vision = scout/vision, tiny = instruct (thinking off).
+  default: network-gem12/qwen-4-35b-a3b:high
+  plan: network-gem12/qwen-4-35b-a3b:xhigh
+  slow: network-gem12/qwen-4-35b-a3b:xhigh
+  task: network-gem12/qwen-4-35b-a3b:low
+  smol: network-gem12/qwen-4-35b-a3b:low
+  tiny: network-gem12/qwen-4-35b-a3b:off
+  commit: network-gem12/qwen-4-35b-a3b:low
+  vision: network-gem12/qwen-4-35b-a3b:low
 
 providers:
   # Serialize all llm-gateway traffic: per-provider limit, shared across omp
@@ -33,8 +31,8 @@ task:
   # At most one agent at a time: gem12 serves one request at a time.
   maxConcurrency: 1
 
-# Requests with no role run "gold middle path"; roles above pin their own levels.
-defaultThinkingLevel: medium
+# Requests with no role run default Qwen 4 effort ("high"); roles above pin their own levels.
+defaultThinkingLevel: high
 
 tools:
   # Spill big tool output: every inline token is re-prefilled every turn.
@@ -44,8 +42,7 @@ tools:
 
 compaction:
   # Summarize only near the window — compaction loses the warm KV prefix.
-  # A percentage follows each model's contextWindow: ~107K qwen-3.8-27b-exl3,
-  # ~141K qwen-3.8-27b-exl3-text, ~215K qwen-4-35b-a3b.
+  # A percentage follows each model's contextWindow: ~215K on qwen-4-35b-a3b.
   thresholdPercent: 82
 
 provider:

@@ -24,7 +24,6 @@ scripts/server/install-qwen-image-sdcpp.sh — sd-server + Qwen-Image-2.1 models
 scripts/server/install-open-webui.sh — Open WebUI front-end (own systemd service, gateway API client)
 scripts/server/install-comfyui.sh — ComfyUI graph-workflow app (gateway-managed kind: web, symlinked models)
 config/comfyui-workflows/ — gateway-owned ComfyUI edit workflows (masked edit, keep subject, multi-reference), installed by install-comfyui.sh
-scripts/server/install-exllamav3.sh — ExLlamaV3 engine + EXL3 Qwen3.8-27B + OpenAI server (kind: api, patched via patches/)
 scripts/client/install-pi.sh — Pi agent install + sync of config/pi/agent (models, settings, extensions, agents, prompts) into ~/.pi/agent
 scripts/client/install-dsh.sh, scripts/client/dsh — dsh launcher (symlinked into ~/.local/bin; `dsh update` mirrors the profile patch into config/dsh)
 scripts/client/install-omp.sh, scripts/client/install-opencode.sh — sync config/omp (models.yml copied, profile config.yml merged) and config/opencode into ~/.omp and ~/.config/opencode

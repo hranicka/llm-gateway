@@ -16,7 +16,7 @@
 #   http://<host>:1234/app/qwen-image-2.1-turbo
 #
 # Port override: OPEN_WEBUI_PORT=8081 sudo -E ./scripts/server/install-open-webui.sh
-# Chat model:    DEFAULT_MODEL=qwen-3.8-27b-exl3 (preselected in new chats)
+# Chat model:    DEFAULT_MODEL=qwen-4-35b-a3b (preselected in new chats)
 # Image model:   IMAGE_MODEL=qwen-image-2.1-turbo (generation), IMAGE_EDIT_MODEL=...
 # Open WebUI stores these as persistent settings: the env values seed the
 # first start only; change later via Admin Settings → Images.
@@ -29,7 +29,7 @@ set -euo pipefail
 VENV_DIR="/opt/open-webui"
 PYVER="3.11"
 GATEWAY_API="${GATEWAY_API:-http://127.0.0.1:1234/v1}"
-DEFAULT_MODEL="${DEFAULT_MODEL:-qwen-3.8-27b-exl3}"
+DEFAULT_MODEL="${DEFAULT_MODEL:-qwen-4-35b-a3b}"
 IMAGE_MODEL="${IMAGE_MODEL:-qwen-image-2.1-turbo}"
 IMAGE_EDIT_MODEL="${IMAGE_EDIT_MODEL:-${IMAGE_MODEL}}"
 PORT="${OPEN_WEBUI_PORT:-8080}"
@@ -243,7 +243,7 @@ echo
 echo " Open the UI at:  http://<host>:${PORT}"
 echo " The first account you create becomes the admin."
 echo
-echo " Chat:    model picker lists every gateway model (qwen-3.8-27b-exl3, qwen-4-35b-a3b,"
+echo " Chat:    model picker lists every gateway model (qwen-4-35b-a3b,"
 echo "          ...); the gateway loads/switches them on demand."
 echo " Images:  in a chat, the image button (or /image <prompt>) generates via"
 echo "          ${IMAGE_MODEL}; uploading an image and asking for a change edits it"

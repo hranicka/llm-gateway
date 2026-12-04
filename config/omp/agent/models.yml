@@ -27,49 +27,6 @@ providers:
           extraBody:
             reasoning_budget_tokens: 7500
             thinking_budget_tokens: 7500
-      - id: qwen-3.8-27b-exl3
-        name: Qwen 3.8 27B EXL3
-        reasoning: true
-        contextWindow: 131072
-        # The EXL3 server cannot cap thinking, so the reply cap bounds it.
-        maxTokens: 20480
-        # Pricing: 300 W @ 7 CZK/kWh, ~900 tok/s prefill (~$0.03/M), ~70 tok/s decode (~$0.40/M); KV hits ~ free.
-        cost: { input: 0.03, output: 0.4, cacheRead: 0.005, cacheWrite: 0 }
-        # Vision tower on the GPU (images as data: URLs only).
-        input: [text, image]
-        # Cold 127K prefill ~3.5 min (benchmarked).
-        timeout: 1800
-        thinking:
-          mode: effort
-          efforts: [low, medium, xhigh]
-          defaultLevel: medium
-          requiresEffort: false
-        compat:
-          qwenTemplateReasoningEffort: true
-          reasoningDisableMode: qwen-template-false
-          supportsReasoningEffort: true
-          supportsReasoningParams: true
-          thinkingFormat: qwen
-      - id: qwen-3.8-27b-exl3-text
-        name: Qwen 3.8 27B EXL3 (text, 168K)
-        reasoning: true
-        # Same weights without the vision tower: its VRAM buys 168K of context.
-        contextWindow: 172032
-        maxTokens: 20480
-        cost: { input: 0.03, output: 0.4, cacheRead: 0.005, cacheWrite: 0 }
-        input: [text]
-        timeout: 1800
-        thinking:
-          mode: effort
-          efforts: [low, medium, xhigh]
-          defaultLevel: medium
-          requiresEffort: false
-        compat:
-          qwenTemplateReasoningEffort: true
-          reasoningDisableMode: qwen-template-false
-          supportsReasoningEffort: true
-          supportsReasoningParams: true
-          thinkingFormat: qwen
 
   local-laptop:
     baseUrl: http://127.0.0.1:1234/v1

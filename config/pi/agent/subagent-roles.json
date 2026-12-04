@@ -6,16 +6,9 @@
     "maxParallel": 1,
     "scout": ":low",
     "planner": ":xhigh",
-    "reviewer": ":medium",
+    "reviewer": ":high",
     "worker": "inherit",
     "instruct": ":off",
-    "vision": "network-gem12/qwen-3.8-27b-exl3:low"
-  },
-  "network-gem12/qwen-3.8-27b-exl3": {
-    "vision": ":low"
-  },
-  "network-gem12/qwen-4-35b-a3b": {
-    "reviewer": ":high",
     "vision": ":low"
   },
   "openrouter": {

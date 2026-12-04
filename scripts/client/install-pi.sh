@@ -112,7 +112,7 @@ pi --offline --list-models gem12 2>&1 | head -12
 echo
 echo "======================================================"
 echo " Pi is configured."
-echo "  start:        pi            (default model network-gem12/qwen-3.8-27b-exl3, medium)"
+echo "  start:        pi            (default model network-gem12/qwen-4-35b-a3b, high)"
 echo "  subagents:    run one at a time; /implement, /scout-and-plan, /implement-and-review"
 echo "  memory:       ${DEST}/memories/<project>/MEMORY.md, tool memory_add"
 echo "  restore:      pi -c, then /restore continues an interrupted turn"
