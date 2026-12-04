@@ -14,13 +14,8 @@
   "network-gem12/qwen-3.8-27b-exl3": {
     "vision": ":low"
   },
-  "network-gem12/qwen-3.8-27b": {
-    "vision": ":low"
-  },
-  "network-gem12/qwen-3.8-27b-uncensored": {
-    "vision": ":low"
-  },
-  "network-gem12/gemma-4-12b": {
+  "network-gem12/qwen-4-35b-a3b": {
+    "reviewer": ":high",
     "vision": ":low"
   },
   "openrouter": {

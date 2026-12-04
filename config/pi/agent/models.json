@@ -24,29 +24,14 @@
       },
       "models": [
         {
-          "id": "ornith-1.5-35b-a3b",
-          "name": "Ornith 1.5 35B A3B",
-          "input": [
-            "text"
-          ],
-          "cost": {
-            "input": 0.05,
-            "output": 0.8,
-            "cacheRead": 0.005,
-            "cacheWrite": 0
-          },
-          "contextWindow": 262144,
-          "maxTokens": 16384
-        },
-        {
-          "id": "qwen-3.8-27b",
-          "name": "Qwen 3.8 27B",
+          "id": "qwen-4-35b-a3b",
+          "name": "Qwen 4 35B A3B",
           "reasoning": true,
           "thinkingLevelMap": {
             "minimal": null,
             "low": "low",
-            "medium": "medium",
-            "high": null,
+            "medium": null,
+            "high": "high",
             "xhigh": "xhigh",
             "max": null
           },
@@ -56,11 +41,11 @@
           ],
           "cost": {
             "input": 0.04,
-            "output": 0.6,
+            "output": 0.5,
             "cacheRead": 0.005,
             "cacheWrite": 0
           },
-          "contextWindow": 131072,
+          "contextWindow": 262144,
           "maxTokens": 20480
         },
         {
@@ -110,47 +95,6 @@
             "cacheWrite": 0
           },
           "contextWindow": 172032,
-          "maxTokens": 20480
-        },
-        {
-          "id": "gemma-4-12b",
-          "name": "Gemma 4 12B",
-          "input": [
-            "text",
-            "image"
-          ],
-          "cost": {
-            "input": 0.05,
-            "output": 0.8,
-            "cacheRead": 0.005,
-            "cacheWrite": 0
-          },
-          "contextWindow": 262144,
-          "maxTokens": 16384
-        },
-        {
-          "id": "qwen-3.8-27b-uncensored",
-          "name": "Qwen 3.8 27B Uncensored",
-          "reasoning": true,
-          "thinkingLevelMap": {
-            "minimal": null,
-            "low": "low",
-            "medium": "medium",
-            "high": null,
-            "xhigh": "xhigh",
-            "max": null
-          },
-          "input": [
-            "text",
-            "image"
-          ],
-          "cost": {
-            "input": 0.05,
-            "output": 0.8,
-            "cacheRead": 0.005,
-            "cacheWrite": 0
-          },
-          "contextWindow": 98304,
           "maxTokens": 20480
         }
       ]

@@ -243,7 +243,7 @@ echo
 echo " Open the UI at:  http://<host>:${PORT}"
 echo " The first account you create becomes the admin."
 echo
-echo " Chat:    model picker lists every gateway model (qwen-3.8-27b-exl3, gemma-4,"
+echo " Chat:    model picker lists every gateway model (qwen-3.8-27b-exl3, qwen-4-35b-a3b,"
 echo "          ...); the gateway loads/switches them on demand."
 echo " Images:  in a chat, the image button (or /image <prompt>) generates via"
 echo "          ${IMAGE_MODEL}; uploading an image and asking for a change edits it"

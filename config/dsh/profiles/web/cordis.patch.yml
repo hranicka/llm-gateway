@@ -29,10 +29,10 @@
           # Send the system prompt as "system" (llama-server has no developer role).
           supportsDeveloperRole: false
           maxTokensField: max_tokens
-          # Qwen3.8 dialect on llama-server --jinja: everything rides
+          # Qwen3.8/Qwen4 dialect on llama-server --jinja: everything rides
           # chat_template_kwargs; enable_thinking false is the off switch,
-          # reasoning_effort carries the level (template accepts
-          # low/medium/xhigh only). Startup default is medium (--chat-template-kwargs).
+          # reasoning_effort carries the level (Qwen3.8 accepts low/medium/xhigh;
+          # Qwen4 accepts low/high/xhigh). Startup default is set via --chat-template-kwargs.
           thinkingFormat: chat-template
           chatTemplateKwargs:
             enable_thinking:
@@ -51,23 +51,15 @@
           medium: 7500
           high: 12000
         models:
-          - id: ornith-1.5-35b-a3b
-            name: Ornith 1.5 35B A3B
+          - id: qwen-4-35b-a3b
+            name: Qwen 4 35B A3B
             contextWindow: 262144
-            maxTokens: 16384
-          - id: qwen-3.8-27b
-            name: Qwen 3.8 27B
-            contextWindow: 131072
-            # Output cap = reserve in the compaction trigger (see the preset
-            # below): thinking is budget-capped at 4000/7500/12000, leaving
-            # 8K+ for tool calls and file writes.
             maxTokens: 20480
-            # Vision via mmproj encoded on the CPU.
             input: [ text, image ]
             reasoningEfforts:
               off:
               low: low
-              medium: medium
+              high: high
               xhigh: xhigh
           - id: qwen-3.8-27b-exl3
             name: Qwen 3.8 27B EXL3
@@ -91,21 +83,6 @@
               low: low
               medium: medium
               xhigh: xhigh
-          - id: qwen-3.8-27b-uncensored
-            name: Qwen 3.8 27B Uncensored
-            contextWindow: 98304
-            maxTokens: 20480
-            input: [ text, image ]
-            reasoningEfforts:
-              off:
-              low: low
-              medium: medium
-              xhigh: xhigh
-          - id: gemma-4-12b
-            name: Gemma 4 12B
-            contextWindow: 262144
-            maxTokens: 16384
-            input: [ text, image ]
       local-laptop:
         displayName: Local Laptop
         api: openai-completions
@@ -148,10 +125,9 @@
 # W = context window, O = the route's maxTokens (output reserve). Stock (ratio
 # 0.8, headroom 65536) compacts at ~33K on a 131K window. Here: ratio 0.9,
 # headroom 4096, O 20480:
-#   131072 (qwen-3.8-27b-exl3)    -> 106496
+#   131072 (qwen-3.8-27b-exl3)      -> 106496
 #   172032 (qwen-3.8-27b-exl3-text) -> 147456 (the headroom binds)
-#    98304 (uncensored)            ->  73728
-#   262144 (ornith, O 16384)       -> 235929 (the ratio binds)
+#   262144 (qwen-4-35b-a3b)         -> 235929 (the ratio binds)
 # Each 4096 tokens of maxTokens moves the trigger by 4096; thinking budgets
 # (4000/7500/12000) are sized to leave 8K+ of answer room under that cap.
 # Compaction keeps the newest 16% of W - O verbatim (~17K) plus the summary
@@ -175,7 +151,7 @@
       id: gem12
       description: "Single-slot local backend (gem12): compaction late in the window,
         subagents are delegated strictly one at a time, no workflow fan-out.
-        Pick a local model (Ornith, Qwen) in the model selector."
+        Pick a local model (Qwen4, Qwen3.8) in the model selector."
       order: 5
       plugins:
         - id: persona

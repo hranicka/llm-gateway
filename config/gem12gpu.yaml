@@ -23,46 +23,50 @@ models:
   # Machine: gem12 — AMD Ryzen 7 8845HS (8c/16t) + 32GB RAM.
   # eGPU:   16GB NVIDIA RTX 5060 Ti over OCuLink (PCIe direct, high bandwidth).
 
-  # MoE (35B A3B): AD-Q4_K-IQ4_XS (20.1 GB) — the card's mixed-precision
-  # layout: mean KLD vs BF16 0.032 against 0.054 for the plain IQ4_XS (18.7
-  # GB), and better than Q4_K_M (0.048, 21.2 GB). Sampling follows the
-  # authors' coding-agent runs (SWE-bench, DeepSWE, Terminal-Bench: temp 1.0,
-  # top-p 0.95; the card's temp 0.6 is its "general tasks" line) with top-k 20
-  # from the card and no presence penalty — a penalty on repeated tokens hurts
-  # code. A thinking model by default: --reasoning-budget 8192 bounds it so a
-  # 16K reply cap always leaves room for the answer.
-  # --fit puts as many expert tensors in VRAM as fit and
-  # streams the rest from RAM over OCuLink; --fit-target keeps 768 MiB free.
-  # Large ubatch amortizes that streaming in prefill — measured on gem12
-  # (PCIe x4): ubatch 4096 = ~1716 t/s pp4096 vs ~1403 at 2048.
-  # GGML_OP_OFFLOAD_MIN_BATCH=1024 computes small batches (tool results,
-  # chat turns) on the CPU instead of copying them over OCuLink — 3.4x
-  # faster at 32 tokens, equal at 1024.
-  ornith-1.5-35b-a3b:
+  # MoE (35B A3B + 20.5B n-gram engram + 2B MTP): Unsloth Dynamic UD-Q4_K_M
+  # (23.66 GB File 1 + 11.52 GB IQ4_NL engram File 2).
+  # - Non-MoE weights + MTP (~3.1 GiB) and 262K q8_0 KV / DeltaNet state
+  #   (~3.2 GiB) stay resident in the 16 GB RTX 5060 Ti VRAM.
+  # - Routed experts (~19.0 GiB) stay in host RAM (--cpu-moe) with a 7 GiB
+  #   ClassLRU GPU expert cache (--moe-cache-mib 7168). On PCIe 4.0 x4 OCuLink
+  #   with non-pinned mmap weights, Ryzen 8845HS computes 80% of cache misses
+  #   on CPU while GPU runs hits and uploads 20% (--moe-cache-cpu-share 0.8;
+  #   fine-tune via llama.cpp's scripts/moe-cache-tune.py if desired).
+  # - The 20.5B per-layer n-gram engram table stays on NVMe SSD and is read on
+  #   demand (--load-mode mmap --lazy-mode on -ot per_layer_token_embd=CPU).
+  # - --fit off is required when --cpu-moe / -ot set tensor buffer overrides.
+  # - Built-in MTP speculative decoding at depth 2 (--spec-type draft-mtp
+  #   --spec-draft-n-max 2) + CPU-offloaded vision mmproj.
+  # - Qwen4 chat template accepts reasoning_effort: xhigh, high (default),
+  #   low, off ("medium" raises an exception).
+  qwen-4-35b-a3b:
     command: |
-      GGML_OP_OFFLOAD_MIN_BATCH=1024 llama-server
-      -hf AtomicChat/Ornith-1.5-35B-A3B-GGUF -hff Ornith-1.5-35B-A3B-AD-Q4_K-IQ4_XS.gguf
-      --fit on --fit-target 768 --parallel 1 --threads 8 --threads-batch 8
+      llama-server
+      -hf unsloth/Qwen4-35B-A3B-GGUF:UD-Q4_K_M
+      --fit off --n-gpu-layers 999 --cpu-moe
+      --moe-cache-mib 7168 --moe-cache-cpu-share 0.8
+      --load-mode mmap --lazy-mode on -ot per_layer_token_embd=CPU
+      --spec-type draft-mtp --spec-draft-n-max 2
+      --parallel 1 --threads 8 --threads-batch 8
       --ctx-size 262144 --cont-batching
       --cache-type-k q8_0 --cache-type-v q8_0
-      --flash-attn on --load-mode none --no-mmproj --jinja
-      --batch-size 4096 --ubatch-size 4096
-      --checkpoint-min-step 2048 --reasoning-budget 8192
+      --flash-attn on --mmproj-auto --no-mmproj-offload
+      --image-max-tokens 1024 --image-min-tokens 1024 --jinja
+      --batch-size 2048 --ubatch-size 512
+      --ctx-checkpoints 32 --checkpoint-min-step 2048
       --temp 1.0 --top-p 0.95 --top-k 20 --min-p 0.0 --presence-penalty 0.0 --repeat-penalty 1.0
-      --host 127.0.0.1 --port 1235 --alias ornith-1.5-35b-a3b
+      --chat-template-kwargs '{"reasoning_effort":"high"}'
+      --host 127.0.0.1 --port 1235 --alias qwen-4-35b-a3b
     host: 127.0.0.1:1235
     ready_timeout: 2h
 
   # Qwen3.8-27B as EXL3 3.0 bpw (turboderp, mean KL 0.11) on ExLlamaV3
-  # (scripts/server/install-exllamav3.sh). Replaced the GSQ-RCO IQ3_S GGUF on
-  # llama-server: faster, slightly weaker — code-corpus perplexity 2.278 vs
-  # 2.213. Measured on gem12: decode ~71 t/s (code) vs 65, prefill 900 t/s
-  # @34K vs 796, decode at 34K ~53 vs 40, ~127K prompt ~590 t/s prefill /
-  # ~33 t/s decode. Vision tower (0.87
-  # GiB) on the GPU caps context at 131072: soaked with images, ~120K image
-  # prompts and 127K text, peak 15.9 of 16 GB; at 139264 long prompts come back empty,
-  # at 147456 the tower no longer loads (the server then silently runs
-  # text-only). Text-only, the same weights hold 172032 (180224 loads but returns empty replies). Grid 15.2 GiB leaves
+  # (scripts/server/install-exllamav3.sh).
+  # Vision tower (0.87 GiB) on the GPU caps context at 131072: soaked with
+  # images, ~120K image prompts and 127K text, peak 15.9 of 16 GB; at 139264
+  # long prompts come back empty, at 147456 the tower no longer loads (the
+  # server then silently runs text-only). Text-only, the same weights hold
+  # 172032 (180224 loads but returns empty replies). Grid 15.2 GiB leaves
   # room for the CUDA graphs outside the cap (3.5 bpw does not fit >=120K).
   # Chat completions only — no /v1/messages or /v1/responses; thinking budgets
   # are not enforced (effort levels are template instructions).
@@ -88,82 +92,6 @@ models:
       --host 127.0.0.1 --port 1235
     host: 127.0.0.1:1235
     ready_timeout: 30m
-
-  # Stock llama.cpp Qwen3.8-27B, kept alongside the EXL3 server: no custom
-  # server patches — native per-request thinking budgets (thinking_budget_
-  # tokens) and llama.cpp prefix cache. GSQ-RCO IQ3_S-mtp (11.16 GiB):
-  # task-lossless coding quant fitting 128K (AIME 100.0, LCB 85.7, GPQA
-  # 89.4). Measured on gem12: prefill 755 t/s @34K, decode 47.8 t/s. ubatch
-  # must stay <= 256: at 512 the GSQ mix core-dumps on the first prefill
-  # (cublas workspace OOM) — also at spec-draft-n-max >= 6. Decode-first
-  # alternative (measured: +8% decode, -8% prefill, -1.1 LCB): GSQ IQ3_XXS +
-  # DFlash2 Q4_K_M drafter, draft-dflash n-max 7, ubatch 256. -hff selects
-  # the exact file; "-hf repo:file.gguf" fails (suffix = quant name).
-  # Non-thinking use (instruct) rides this same server per request —
-  # chat_template_kwargs {"enable_thinking": false}, temp 0.7, top-p 0.8,
-  # presence 1.5 per the Qwen3.8 card — so switching never reloads weights.
-  qwen-3.8-27b:
-    command: |
-      llama-server
-      -hf ISTA-DASLab/Qwen3.8-27B-GSQ-RCO-GGUF -hff Qwen3.8-27B-GSQ-RCO-IQ3_S-mtp.gguf
-      --spec-type draft-mtp --spec-draft-n-max 4
-      --n-gpu-layers 999 --parallel 1 --threads 8 --threads-batch 8
-      --ctx-size 131072 --cont-batching
-      --cache-type-k q4_0 --cache-type-v q4_0
-      --flash-attn on --load-mode none --mmproj-auto --no-mmproj-offload --image-max-tokens 1024 --image-min-tokens 1024 --jinja
-      --batch-size 256 --ubatch-size 256
-      --cache-ram 16384 --ctx-checkpoints 32 --checkpoint-min-step 2048
-      --temp 1.0 --top-p 0.95 --top-k 20 --min-p 0.0 --presence-penalty 0.0 --repeat-penalty 1.0
-      --chat-template-kwargs '{"reasoning_effort":"medium"}'
-      --host 127.0.0.1 --port 1235 --alias qwen-3.8-27b
-    host: 127.0.0.1:1235
-    ready_timeout: 2h
-
-  # The Qwen 3.8 for /v1/messages and /v1/responses clients (llama-server).
-  # Fine-tune, so no GSQ quant: IQ3_M (12.8 GB) keeps ctx at 96K; a
-  # conventional quant tolerates ubatch 512. MTP n-max 4 is the VRAM ceiling
-  # (n-max 6 core-dumped on the base model's GSQ quant, n-max 8 OOMs at load). Sampling per the repo's thinking
-  # preset; batch 2048/ubatch 512 per its example launch. Measured: decode
-  # 36.7 t/s, prefill ~807 t/s @2K.
-  qwen-3.8-27b-uncensored:
-    command: |
-      llama-server
-      -hf HauhauCS/Qwen3.8-27B-Uncensored-HauhauCS-Aggressive-MTP-GGUF:IQ3_M
-      --spec-type draft-mtp --spec-draft-n-max 4
-      --n-gpu-layers 999 --parallel 1 --threads 8 --threads-batch 8
-      --ctx-size 98304 --cont-batching
-      --cache-type-k q4_0 --cache-type-v q4_0
-      --flash-attn on --load-mode none --mmproj-auto --no-mmproj-offload --image-max-tokens 1024 --image-min-tokens 1024 --jinja
-      --batch-size 2048 --ubatch-size 512
-      --cache-ram 16384 --ctx-checkpoints 32 --checkpoint-min-step 2048
-      --temp 1.0 --top-p 0.95 --top-k 20 --min-p 0.0 --presence-penalty 0.0 --repeat-penalty 1.0
-      --chat-template-kwargs '{"reasoning_effort":"medium"}'
-      --host 127.0.0.1 --port 1235 --alias qwen-3.8-27b-uncensored
-    host: 127.0.0.1:1235
-    ready_timeout: 2h
-
-  # Dense 7.4 GB, fully in VRAM; only 8 of 48 layers keep full-context KV
-  # (1024-token sliding window on the rest) — 262K ctx costs ~2.1 GiB of KV.
-  # ubatch must stay <= 2048: at 4096 the ~2.9 GiB compute buffer OOMs beside
-  # MTP (2048 vs 4096 prefill: no gain). MTP-6 measured @2K ctx: decode
-  # 188-192 t/s vs 97 at n-max 4 and 89 at 2; JSON-heavy worst case 190 vs
-  # 98. Drafting degrades with context and stops past ~32K (drafter context
-  # limit); decode there ~15 t/s with or without MTP.
-  gemma-4-12b:
-    command: |
-      llama-server
-      -hf HauhauCS/Gemma4-12B-QAT-Uncensored-HauhauCS-Balanced:Q4_K_M
-      --spec-draft-hf HauhauCS/Gemma4-12B-QAT-Uncensored-HauhauCS-Balanced -md mtp-gemma-4-12B-it.gguf
-      --spec-type draft-mtp --spec-draft-n-max 6
-      --n-gpu-layers 999 --parallel 1 --threads 8 --threads-batch 8
-      --ctx-size 262144 --cont-batching
-      --cache-type-k q8_0 --cache-type-v q8_0
-      --flash-attn on --load-mode none --mmproj-auto --no-mmproj-offload --jinja
-      --batch-size 2048 --ubatch-size 2048
-      --temp 0.6 --top-p 0.9 --top-k 64 --min-p 0.05 --presence-penalty 0.0 --repeat-penalty 1.1
-      --host 127.0.0.1 --port 1235 --alias gemma-4-12b
-    host: 127.0.0.1:1235
-    ready_timeout: 2h
 
   # ── DECISION MODELS (Cloudflare clef: kind: decision, POST /v1/systemone) ──
   # Read a state + question schema, return per-option probabilities in one
