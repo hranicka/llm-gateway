@@ -1,22 +1,40 @@
 #!/usr/bin/env bash
 # Usage: ./scripts/client/install-opencode.sh
 #
-# Copies config/opencode/opencode.json (providers, models, agents, LSP) to
+# Merges config/opencode/opencode.json (providers, models, agents, LSP) into
 # ~/.config/opencode/opencode.json (OPENCODE_CONFIG_DIR overrides the directory).
-# A differing live file is kept as opencode.json.bak-<timestamp>. The repo copy
+# Live-only providers (e.g. cf-gateway with credentials) and live-only
+# top-level keys are preserved, while repo-managed keys (lsp, model,
+# small_model, compaction, permission, agent, and repo-defined providers) are
+# updated from the repo. A differing live file is kept as
+# opencode.json.bak-<timestamp> with its file mode preserved. The repo copy
 # holds no credentials (the gateway is keyless); put any key in the live file's
-# environment, not here. Re-running is safe.
+# environment or live-only provider, not here. Re-running is safe.
 
 set -euo pipefail
+
+command -v jq >/dev/null 2>&1 || { echo "ERROR: jq is required (sudo apt install jq)."; exit 1; }
 
 SRC="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../../config/opencode/opencode.json"
 DEST_DIR="${OPENCODE_CONFIG_DIR:-$HOME/.config/opencode}"
 DEST="$DEST_DIR/opencode.json"
 
 mkdir -p "$DEST_DIR"
-if [ -f "$DEST" ] && ! cmp -s "$SRC" "$DEST"; then
-	cp "$DEST" "$DEST.bak-$(date +%Y%m%d%H%M%S)"
-	echo "previous opencode.json kept as a .bak-<timestamp> copy"
+if [ -f "$DEST" ]; then
+	jq -s '
+		.[0] as $live | .[1] as $repo
+		| ($live + $repo)
+		| .provider = (($live.provider // {}) + ($repo.provider // {}))
+	' "$DEST" "$SRC" > "$DEST.new"
+	if ! cmp -s "$DEST.new" "$DEST"; then
+		cp -p "$DEST" "$DEST.bak-$(date +%Y%m%d%H%M%S)"
+		chmod --reference="$DEST" "$DEST.new"
+		mv "$DEST.new" "$DEST"
+		echo "previous opencode.json kept as a .bak-<timestamp> copy"
+	else
+		rm -f "$DEST.new"
+	fi
+else
+	cp "$SRC" "$DEST"
 fi
-cp "$SRC" "$DEST"
 echo "opencode config synced into ${DEST_DIR}"

@@ -124,7 +124,7 @@ All harness configs live in this repo, each with a small sync script in `scripts
 | Claude Code | [`config/claude`](config/claude) | `install-claude.sh` | `~/.claude` (model keys of `settings.json` merged) |
 | Pi | [`config/pi/agent`](config/pi/agent) | `install-pi.sh` (also installs Pi) | `~/.pi/agent` (`settings.json` merged) |
 | Oh My Pi | [`config/omp`](config/omp) | `install-omp.sh` | `~/.omp` (`models.yml` copied, profile `config.yml` merged; the per-project overlay under `profiles/*/project/` is copied by hand to `<project>/.omp/config.yml`) |
-| OpenCode | [`config/opencode`](config/opencode) | `install-opencode.sh` | `~/.config/opencode/opencode.json` |
+| OpenCode | [`config/opencode`](config/opencode) | `install-opencode.sh` | `~/.config/opencode/opencode.json` (merged so live-only providers/credentials survive) |
 | dsh | [`config/dsh`](config/dsh) | `install-dsh.sh` | `~/.dsh/profiles/web` (seeded only; the live patch is the source of truth, `dsh update` mirrors it back) |
 
 The scripts sync configuration only; installing the tools themselves is up to you (except Pi).
