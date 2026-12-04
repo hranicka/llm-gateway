@@ -27,8 +27,8 @@ DOWNLOAD_TURBO="${DOWNLOAD_TURBO:-1}"  # Turbo NVFP4 transformer (5.7 GB)
 # Pinned upstream revisions: re-running the installer must not silently
 # deploy new upstream code. Bump deliberately, e.g.:
 #   COMFY_REF=<sha> GGUF_NODE_REF=<sha> sudo -E ./scripts/server/install-comfyui.sh
-COMFY_REF="${COMFY_REF:-b0b743566f65daafc423b4fea8a2fbda94b3384a}" # v0.39.0
-GGUF_NODE_REF="${GGUF_NODE_REF:-edd981b10e107d3b8f58e16c498f2d08f631bc47}"
+COMFY_REF="${COMFY_REF:-4ff9e8438fef74e5953a852e9ce22b738f0c837a}" # v0.47.0
+GGUF_NODE_REF="${GGUF_NODE_REF:-ff8d48666758866bcc9e93b22e1e07cb636e084f}"
 
 if [ "$(id -u)" -ne 0 ]; then
 	echo "ERROR: this script must be run as root."
@@ -69,8 +69,8 @@ mkdir -p "${INSTALL_DIR}/python"
 
 # ── 1. uv + Python (kept inside ${INSTALL_DIR} — see install-open-webui.sh) ──
 # uv is pinned and checksum-verified (same constants as the other installers).
-UV_VERSION="0.12.17"
-UV_SHA256="fa82fd8dde8e8eefdecada6aa0889666556cfceb690d06e0c3bca49eb3070a63" # uv-x86_64-unknown-linux-gnu.tar.gz
+UV_VERSION="0.13.12"
+UV_SHA256="0bc2e0afabc7791518b20545e54bc5dec8c401b4063ce4b5060133a73210f8ee" # uv-x86_64-unknown-linux-gnu.tar.gz
 install_uv() {
 	if command -v uv &>/dev/null; then
 		echo "[1/5] uv found: $(uv --version)"

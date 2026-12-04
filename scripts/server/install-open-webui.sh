@@ -62,8 +62,8 @@ echo "======================================================"
 echo
 
 # ── uv (pinned, checksum-verified — never curl|sh as root) ───────────────────
-UV_VERSION="0.12.17"
-UV_SHA256="fa82fd8dde8e8eefdecada6aa0889666556cfceb690d06e0c3bca49eb3070a63" # uv-x86_64-unknown-linux-gnu.tar.gz
+UV_VERSION="0.13.12"
+UV_SHA256="0bc2e0afabc7791518b20545e54bc5dec8c401b4063ce4b5060133a73210f8ee" # uv-x86_64-unknown-linux-gnu.tar.gz
 install_uv() {
 	if command -v uv &>/dev/null; then
 		echo "uv found: $(uv --version)"
@@ -90,7 +90,7 @@ install_uv
 # ── 2. venv + package ─────────────────────────────────────────────────────────
 # Pinned open-webui version (supply chain): upgrades are a deliberate bump,
 # or "latest" for the newest PyPI release.
-OPEN_WEBUI_VERSION="${OPEN_WEBUI_VERSION:-0.11.3}"
+OPEN_WEBUI_VERSION="${OPEN_WEBUI_VERSION:-0.13.5}"
 echo "[2/4] Installing open-webui ${OPEN_WEBUI_VERSION} into ${VENV_DIR}/venv (CPU torch, ~2 GB)..."
 mkdir -p "${VENV_DIR}/venv" "${VENV_DIR}/data" "${VENV_DIR}/python"
 # Keep the uv-managed interpreter INSIDE ${VENV_DIR}: uv otherwise installs it

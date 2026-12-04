@@ -23,11 +23,11 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 INSTALL_DIR="/opt/exllamav3"
 PYVER="3.12"
 
-ENGINE_VERSION="1.6.0"
-TORCH_VERSION="2.11.0"
-ENGINE_WHEEL="exllamav3-${ENGINE_VERSION}%2Bcu128.torch${TORCH_VERSION}-cp312-cp312-linux_x86_64.whl"
+ENGINE_VERSION="1.6.9"
+TORCH_VERSION="2.13.0"
+ENGINE_WHEEL="exllamav3-${ENGINE_VERSION}%2Bcu132.torch${TORCH_VERSION}-cp312-cp312-linux_x86_64.whl"
 ENGINE_WHEEL_URL="https://github.com/turboderp-org/exllamav3/releases/download/v${ENGINE_VERSION}/${ENGINE_WHEEL}"
-ENGINE_WHEEL_SHA256="d6efeced13ecdf6fab64811a80635c403c04ff05aa899d8e32942610daa41b19"
+ENGINE_WHEEL_SHA256="8545c26abdfc062f413708252fe4aa1346a2661c8e452283bbd15914ec1c8cbf"
 
 KIT_REF="bbb11db4b7ff688a62841c68e0892fa099bc3362"
 KIT_RAW="https://raw.githubusercontent.com/MiaAI-Lab/Qwen3.8-27B-16gb-NVIDIA-GPUs-one-click-install/${KIT_REF}/tools"
@@ -50,7 +50,7 @@ echo "======================================================"
 echo " ExLlamaV3 — Qwen3.8-27B EXL3 3.0 bpw chat + vision backend"
 echo "------------------------------------------------------"
 echo " install: ${INSTALL_DIR} (venv + server + model, ~21 GB)"
-echo " engine:  exllamav3 ${ENGINE_VERSION}, torch ${TORCH_VERSION}+cu128"
+echo " engine:  exllamav3 ${ENGINE_VERSION}, torch ${TORCH_VERSION}+cu132"
 echo " model:   ${MODEL_REPO} @ 3.00bpw (13.8 GB)"
 echo " runs as: ${RUN_USER}, managed by llm-gateway (kind: api)"
 echo "======================================================"
@@ -67,8 +67,8 @@ done
 mkdir -p "${INSTALL_DIR}/python" "${INSTALL_DIR}/server" "${INSTALL_DIR}/models"
 
 # ── 1. uv + Python (kept inside ${INSTALL_DIR} — see install-open-webui.sh) ──
-UV_VERSION="0.12.17"
-UV_SHA256="fa82fd8dde8e8eefdecada6aa0889666556cfceb690d06e0c3bca49eb3070a63" # uv-x86_64-unknown-linux-gnu.tar.gz
+UV_VERSION="0.13.12"
+UV_SHA256="0bc2e0afabc7791518b20545e54bc5dec8c401b4063ce4b5060133a73210f8ee" # uv-x86_64-unknown-linux-gnu.tar.gz
 install_uv() {
 	if command -v uv &>/dev/null; then
 		echo "[1/5] uv found: $(uv --version)"
@@ -103,9 +103,9 @@ if [ ! -e "${INSTALL_DIR}/venv/bin/activate" ]; then
 fi
 
 # ── 2. torch + engine wheel (exact match: the wheel is built per torch version) ──
-echo "[2/5] Installing torch ${TORCH_VERSION}+cu128 and exllamav3 ${ENGINE_VERSION} (~4 GB)..."
+echo "[2/5] Installing torch ${TORCH_VERSION}+cu132 and exllamav3 ${ENGINE_VERSION} (~4 GB)..."
 export VIRTUAL_ENV="${INSTALL_DIR}/venv"
-uv pip install "torch==${TORCH_VERSION}" --index-url https://download.pytorch.org/whl/cu128
+uv pip install "torch==${TORCH_VERSION}" --index-url https://download.pytorch.org/whl/cu132
 WHEEL_TMP="$(mktemp -d)"
 WHEEL_FILE="${WHEEL_TMP}/${ENGINE_WHEEL//%2B/+}"
 if ! curl -fL --retry 3 -o "$WHEEL_FILE" "$ENGINE_WHEEL_URL" \
@@ -116,7 +116,7 @@ if ! curl -fL --retry 3 -o "$WHEEL_FILE" "$ENGINE_WHEEL_URL" \
 fi
 uv pip install "$WHEEL_FILE"
 rm -rf "$WHEEL_TMP"
-uv pip install "aiohttp==3.14.5" "huggingface_hub==2.2.0" "pillow==12.3.0" "transformers==5.19.0"
+uv pip install "aiohttp==3.14.5" "huggingface_hub==2.5.0" "pillow==13.0.0" "transformers==5.26.0"
 
 # ── 3. Server (two files of the kit, pinned and checksum-verified) ───────────
 echo "[3/5] Fetching the OpenAI-compatible server (kit ${KIT_REF:0:7})..."

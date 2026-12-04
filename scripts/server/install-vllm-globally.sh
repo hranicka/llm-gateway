@@ -40,8 +40,8 @@ echo "GPU:           ${GPU_NAME}"
 echo
 
 # ── 1. Install uv if missing (pinned, checksum-verified — never curl|sh) ─────
-UV_VERSION="0.12.17"
-UV_SHA256="fa82fd8dde8e8eefdecada6aa0889666556cfceb690d06e0c3bca49eb3070a63" # uv-x86_64-unknown-linux-gnu.tar.gz
+UV_VERSION="0.13.12"
+UV_SHA256="0bc2e0afabc7791518b20545e54bc5dec8c401b4063ce4b5060133a73210f8ee" # uv-x86_64-unknown-linux-gnu.tar.gz
 if ! command -v uv &>/dev/null; then
 	echo "[1/5] Installing pinned uv ${UV_VERSION}..."
 	tmp="$(mktemp -d)"

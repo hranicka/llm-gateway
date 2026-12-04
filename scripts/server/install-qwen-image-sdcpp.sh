@@ -46,7 +46,7 @@ DOWNLOAD_BASE="${DOWNLOAD_BASE:-1}"
 # source build use this revision. SDCPP_RELEASE=latest (scripts/server/update.sh)
 # picks the newest release tag; or bump deliberately, e.g.:
 #   SDCPP_RELEASE=master-890-<sha> sudo -E ./scripts/server/install-qwen-image-sdcpp.sh
-SDCPP_RELEASE="${SDCPP_RELEASE:-master-955-b7a74e6}"
+SDCPP_RELEASE="${SDCPP_RELEASE:-master-1187-5fdf590}"
 # Optional sha256 the downloaded release zip must match (published per asset
 # on the GitHub release page / API "digest" field).
 SDCPP_SHA256="${SDCPP_SHA256:-}"
@@ -228,7 +228,7 @@ else
 			git clone https://github.com/leejet/stable-diffusion.cpp "$SRC_DIR"
 		fi
 		# Build exactly the release tag (it embeds its commit, e.g.
-		# master-955-b7a74e6).
+		# master-1187-5fdf590).
 		if ! git -C "$SRC_DIR" fetch --depth 1 origin "refs/tags/${SDCPP_RELEASE}" \
 			|| ! git -C "$SRC_DIR" checkout --detach FETCH_HEAD; then
 			echo "ERROR: cannot fetch release ${SDCPP_RELEASE} — check the tag exists."
