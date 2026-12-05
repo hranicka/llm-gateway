@@ -96,7 +96,7 @@ fi
 
 echo
 echo "Interrupted downloads (*.part, *.incomplete):"
-for dir in "$SDCPP_MODELS" "${COMFY}/models" "$EXL3_MODELS" "${GATEWAY_HOME}/.cache"; do
+for dir in "$SDCPP_MODELS" "${COMFY}/models" "$EXL3_MODELS" "${GATEWAY_HOME}/.cache" "${GATEWAY_HOME}/.local/share/strata/Strata-data"; do
 	[ -d "$dir" ] || continue
 	while IFS= read -r -d '' f; do candidate "$f"; done \
 		< <(find "$dir" -type f \( -name '*.part' -o -name '*.incomplete' -o -name '*.downloadInProgress' \) -print0)

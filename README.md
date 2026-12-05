@@ -241,19 +241,31 @@ The gateway itself is self-contained. You only need a compatible backend (e.g., 
 
 | Backend | Best for | Install |
 |---|---|---|
-| [`llama-server`](https://github.com/ggml-org/llama.cpp/tree/master/examples/server) | GGUF chat models, ROCm (AMD iGPU), MTP speculative decoding | [`scripts/server/install-llama.sh`](scripts/server/install-llama.sh) |
+| [`llama-server`](https://github.com/ggml-org/llama.cpp/tree/master/examples/server) | GGUF chat models, ROCm (AMD iGPU), decision models (`/v1/systemone`) | [`scripts/server/install-llama.sh`](scripts/server/install-llama.sh) |
+| [`Strata`](https://github.com/Niko1221/Strata) | Large sparse MoE models (`Qwen4-35B-A3B`) split across 16 GB VRAM + RAM + NVMe with MTP & elastic KV | [`scripts/server/install-strata.sh`](scripts/server/install-strata.sh) |
 | [`vllm serve`](https://docs.vllm.ai/en/latest/) | True NVFP4/BF16 safetensors, fp8 KV cache up to 131K ctx on NVIDIA | [`scripts/server/install-vllm-globally.sh`](scripts/server/install-vllm-globally.sh) |
 | [`sd-server`](https://github.com/leejet/stable-diffusion.cpp) (stable-diffusion.cpp) | Image generation/editing from GGUF diffusion models, embedded web UI, OpenAI-images API | [`scripts/server/install-qwen-image-sdcpp.sh`](scripts/server/install-qwen-image-sdcpp.sh) |
 | [`ComfyUI`](https://github.com/comfyanonymous/ComfyUI) | Graph-based image workflows, custom nodes | [`scripts/server/install-comfyui.sh`](scripts/server/install-comfyui.sh) |
 
 **Choosing a backend:**
 
-- **GGUF (llama-server):** Faster cold-start loads (~10 s), lower VRAM overhead during loading, supports ROCm/Vulkan/iGPU, and has built-in speculative decoding via MTP (`--spec-draft-hf`). Models are downloaded automatically from HuggingFace by `--hf`/`-hf` flag. Uses quantized formats (Q4_K_M, Q8_0, etc.) that fit on smaller GPU VRAM.
+- **GGUF (llama-server):** Faster cold-start loads (~10 s), lower VRAM overhead during loading, supports ROCm/Vulkan/iGPU, decision models (`/v1/systemone`), and speculative decoding. Models are downloaded automatically from HuggingFace by `--hf`/`-hf` flag.
+- **Strata:** Purpose-built for sparse MoE models exceeding VRAM (such as `Qwen4-35B-A3B` on 16 GB RTX 5060 Ti eGPU + 32 GB RAM). Keeps hot experts and recent KV in VRAM with elastic `int8` KV streaming, co-executes misses on CPU in parallel, streams PLE tables from NVMe, and runs a lightweight `Q8_0` MTP drafter + CPU `strata-vision` tower (~2× faster prefill and 2–3.7× faster decode at 51K–120K context than `llama-server`).
 - **vLLM:** True NVFP4 and BF16 precision for safetensors models — no GGUF conversion quality loss. Ships its own CUDA runtime so it works alongside llama.cpp without conflicts. Supports fp8 KV cache with 131K context length even on 16 GB VRAM. Requires NVIDIA GPU with Open Kernel Modules and ≥ 8 GB VRAM for ~12 B parameter models. Cold-start is slower (~60–90 s loading safetensors into VRAM).
 - **sd-server (images):** A single llama.cpp-style C++ binary — no Python, no torch. Serves GGUF diffusion models (Qwen-Image-2.1, and more), loads in seconds, ships an embedded web UI, and exposes both OpenAI-compatible (`/v1/images/generations`) and A1111-style (`/sdapi/v1/`) APIs.
 - **ComfyUI:** The heavyweight option — Python + torch, graph workflows, huge node ecosystem. Use it when you need custom workflows (multi-step pipelines, ControlNet, LoRAs); use sd-server for simple prompt→image with GGUF quantization. For GGUF in ComfyUI install the [`leejet/ComfyUI-GGUF`](https://github.com/leejet/ComfyUI-GGUF) custom node (successor of the unmaintained city96 fork).
 
-> **Running both backends concurrently:** The gateway creates one backend process per model, each listening on its own `host:port`. Different models can use different backends (e.g. llama-server for some models, vllm for others) — they simply share whatever ports you assign in their respective configs.
+> **Running both backends concurrently:** The gateway creates one backend process per model, each listening on its own `host:port`. Different models can use different backends (e.g. llama-server for some models, Strata or vllm for others) — they simply share whatever ports you assign in their respective configs.
+
+### Installation notes for Strata
+
+Run [`scripts/server/install-strata.sh`](scripts/server/install-strata.sh) as your normal gateway user (never `sudo` — Strata installs under `~/.local`):
+
+```bash
+./scripts/server/install-strata.sh
+```
+
+It installs Strata Terminal, pre-seeds shared HuggingFace cache blobs (if present) via hardlinks, downloads/prepares `Qwen4-35B-A3B` (`UD-IQ4_XS`, 262,144 context, `int8` elastic KV, `Q8_0` MTP sidecar, and CPU `strata-vision` with `mmproj-BF16.gguf`), and writes `~/.config/llm-gateway/strata-qwen-4-35b-a3b.json` with `aliases: ["qwen-4-35b-a3b"]`. The gateway then launches `serve/server.py --engine strata` in the foreground (on `/health`, `/v1/chat/completions`, `/v1/messages`, `/v1/responses`), so switching away to another model terminates the entire process group and frees VRAM cleanly. Note that `.strata` packs do not support vision on Linux CUDA yet, which is why the installer uses the GGUF path (`UD-IQ4_XS`).
 
 ### Installation notes for vLLM
 
@@ -415,13 +427,14 @@ The gateway will be available at `http://localhost:1234`.
 The installers pin upstream versions (sd.cpp release, ComfyUI release + GGUF node commit, open-webui) so a re-run reproduces a known-good install; llama.cpp always builds `master`. [`scripts/server/update.sh`](scripts/server/update.sh) re-runs the installers in `latest` mode — everything installed, or the components named:
 
 ```bash
-./scripts/server/update.sh                  # llama, sdcpp, comfyui, openwebui — whatever is installed
-./scripts/server/update.sh sdcpp comfyui    # only these
+./scripts/server/update.sh                  # llama, strata, sdcpp, comfyui, openwebui — whatever is installed
+./scripts/server/update.sh strata sdcpp     # only these
 ```
 
 | Component | Latest means | Pin variable |
 |---|---|---|
 | `llama` | `master`, rebuilt for the hardware chosen at install (`~/.config/llm-gateway/llama-hw-choice`, or `HW_CHOICE=`) | — |
+| `strata` | latest Strata Terminal & CUDA engine via `strata update`, re-exporting `~/.config/llm-gateway/strata-qwen-4-35b-a3b.json` (no sudo) | `STRATA_MODEL`, `STRATA_CONTEXT` |
 | `sdcpp` | newest stable-diffusion.cpp release tag; rebuilds only when it changed | `SDCPP_RELEASE` |
 | `comfyui` | newest ComfyUI release + ComfyUI-GGUF default branch | `COMFY_REF`, `GGUF_NODE_REF` |
 | `openwebui` | newest open-webui on PyPI; the service is restarted | `OPEN_WEBUI_VERSION` |
