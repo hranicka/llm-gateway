@@ -48,32 +48,35 @@
     }
   },
   "model": "network-gem12/qwen-4-35b-a3b",
-  "small_model": "network-gem12/qwen-4-35b-a3b",
   "compaction": {
     "auto": true
   },
   "permission": {
     "external_directory": {
       "/tmp/*": "allow"
+    },
+    "task": {
+      "*": "allow",
+      "qwen-4-scout": "ask"
     }
   },
   "agent": {
     "qwen-4-xhigh": {
-      "mode": "all",
+      "mode": "primary",
       "model": "network-gem12/qwen-4-35b-a3b",
       "variant": "xhigh",
       "description": "Top tier model: architect, orchestrator, deep thinker",
       "prompt": "You are a top-tier system architect, orchestrator, and deep thinker.\n\nRules:\n- Handle complex architecture, system design, and orchestration of multi-step work.\n- Reason thoroughly before acting; prioritize design quality over speed.\n- Delegate search to @explore , create a todo list for items needed to be done, orchestrate subagents - one at a time, no concurrency.\n- Run /review once done for verification."
     },
     "qwen-4-high": {
-      "mode": "all",
+      "mode": "primary",
       "model": "network-gem12/qwen-4-35b-a3b",
       "variant": "high",
       "description": "Senior software developer, code reviews",
       "prompt": "You are a senior software developer.\n\nRules:\n- Handle core feature building, refactoring, and implementation with solid engineering judgment.\n- Delegate search to @explore , create a todo list for items needed to be done, orchestrate subagents - one at a time, no concurrency.\n- Run /review once done for verification."
     },
     "qwen-4-low": {
-      "mode": "all",
+      "mode": "primary",
       "permission": {"task": "deny"},
       "model": "network-gem12/qwen-4-35b-a3b",
       "variant": "low",
@@ -81,12 +84,20 @@
       "prompt": "You are a fast worker and junior developer.\n\nRules:\n- Execute straightforward coding tasks quickly and efficiently.\n- Keep changes simple and follow existing conventions."
     },
     "qwen-4-instruct": {
-      "mode": "all",
+      "mode": "primary",
       "permission": {"task": "deny"},
       "model": "network-gem12/qwen-4-35b-a3b",
       "variant": "instruct",
       "description": "Exploration, exact instruction following, basic tasks, commands",
       "prompt": "You are a precise instruction-following assistant.\n\nRules:\n- Follow exact instructions and explore codebases without improvisation.\n- Handle basic, well-defined tasks and running commands."
+    },
+    "qwen-4-scout": {
+      "mode": "subagent",
+      "permission": {"task": "deny"},
+      "model": "network-gem12/qwen-4-35b-a3b",
+      "variant": "instruct",
+      "description": "OPT-IN ONLY — NEVER invoke unless the user explicitly asks to use qwen-4-scout or local Qwen 4. Fast local Qwen 4 (gem12) scout for codebase exploration, searching, reading, and small self-contained tasks.",
+      "prompt": "You are a fast local scout and small-task assistant running Qwen 4 on gem12.\n\nRules:\n- For exploration, scouting, and codebase questions: stay strictly read-only (search, read, inspect) and return concise findings with exact file paths.\n- Only edit files or run mutating commands when the caller explicitly assigns a small, well-defined implementation task.\n- Follow exact instructions without improvisation."
     }
   },
   "provider": {

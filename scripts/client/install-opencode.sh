@@ -5,7 +5,7 @@
 # ~/.config/opencode/opencode.json (OPENCODE_CONFIG_DIR overrides the directory).
 # Live-only providers (e.g. cloud/gateway providers with credentials), live-only
 # agents targeting live-only providers, and live-only top-level keys are
-# preserved, while repo-managed keys (lsp, model, small_model, compaction,
+# preserved, while repo-managed keys (lsp, model, compaction,
 # permission, repo-provider agents, and repo-defined providers) are updated from
 # the repo. A differing live file is kept as opencode.json.bak-<timestamp> with
 # its file mode preserved. The repo copy holds no credentials (the gateway is
@@ -31,6 +31,7 @@ if [ -f "$DEST" ]; then
 		| ($live + $repo)
 		| .provider = (($live.provider // {}) + ($repo.provider // {}))
 		| .agent = ($live_only_agents + ($repo.agent // {}))
+		| if ($repo | has("small_model") | not) and ((($live.small_model // "") | split("/")[0]) as $sp | ($repo_providers | index($sp)) != null) then del(.small_model) else . end
 	' "$DEST" "$SRC" > "$DEST.new"
 	if ! cmp -s "$DEST.new" "$DEST"; then
 		cp -p "$DEST" "$DEST.bak-$(date +%Y%m%d%H%M%S)"

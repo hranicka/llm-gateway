@@ -99,7 +99,7 @@ Qwen 4 (`qwen-4-35b-a3b`) accepts `reasoning_effort` of `low`, `high`, `xhigh`, 
 
 ### OpenCode on a single-slot backend
 
-OpenCode has no setting that caps concurrent subagents or requests, so the bundled [`config/opencode/opencode.json`](config/opencode/opencode.json) relies on agent definitions: the orchestrating agents are told to run subagents one at a time, and `qwen-4-low` and `qwen-4-instruct` cannot call the `task` tool (`permission.task: deny`). Two OpenCode sessions (or OpenCode next to another client) at the same time still alternate requests on the one KV slot — keep to one active session.
+OpenCode has no setting that caps concurrent subagents or requests, so the bundled [`config/opencode/opencode.json`](config/opencode/opencode.json) relies on agent definitions: `qwen-4-xhigh`, `qwen-4-high`, `qwen-4-low`, and `qwen-4-instruct` are `mode: "primary"` (so other providers and models never spawn them automatically), the orchestrating agents are told to run subagents one at a time, and `qwen-4-low` and `qwen-4-instruct` cannot call the `task` tool (`permission.task: deny`). An opt-in `qwen-4-scout` (`mode: "subagent"`, `instruct` variant, `permission.task: deny`) lets you explicitly ask another model to use local Qwen 4 for scouting or small tasks, gated by `permission.task.qwen-4-scout: ask`. `small_model` is omitted so OpenCode's background `title` agent stays on the active session's provider instead of hitting `gem12` from other providers. Two OpenCode sessions (or OpenCode next to another client) at the same time still alternate requests on the one KV slot — keep to one active session.
 
 ### OpenCode compaction
 
