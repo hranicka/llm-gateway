@@ -50,8 +50,7 @@
   "model": "network-gem12/qwen-4-35b-a3b",
   "small_model": "network-gem12/qwen-4-35b-a3b",
   "compaction": {
-    "auto": true,
-    "reserved": 16384
+    "auto": true
   },
   "permission": {
     "external_directory": {
@@ -109,39 +108,14 @@
           },
           "options": {
             "chat_template_kwargs": {"reasoning_effort": "high"},
-            "reasoning_budget_tokens": 7500,
             "thinking_budget_tokens": 7500
           },
           "variants": {
-            "xhigh": {"chat_template_kwargs": {"reasoning_effort": "xhigh"}, "reasoning_budget_tokens": 12000, "thinking_budget_tokens": 12000},
+            "xhigh": {"chat_template_kwargs": {"reasoning_effort": "xhigh"}, "thinking_budget_tokens": 12000},
             "high": {"chat_template_kwargs": {"reasoning_effort": "high"}},
-            "low": {"chat_template_kwargs": {"reasoning_effort": "low"}, "reasoning_budget_tokens": 4000, "thinking_budget_tokens": 4000},
+            "low": {"chat_template_kwargs": {"reasoning_effort": "low"}, "thinking_budget_tokens": 4000},
             "none": {"chat_template_kwargs": {"enable_thinking": false, "reasoning_effort": "off"}},
             "instruct": {"chat_template_kwargs": {"enable_thinking": false, "reasoning_effort": "off"}, "temperature": 0.7, "top_p": 0.8, "presence_penalty": 1.5}
-          }
-        }
-      }
-    },
-    "local-laptop": {
-      "npm": "@ai-sdk/openai-compatible",
-      "name": "Local Laptop",
-      "options": {
-        "baseURL": "http://127.0.0.1:1234/v1",
-        "apiKey": ""
-      },
-      "models": {
-        "qwen-3.5-4b": {
-          "name": "Qwen 3.5 4B",
-          "limit": {
-            "context": 16384,
-            "output": 8192
-          }
-        },
-        "gemma-4-2b": {
-          "name": "Gemma 4 2B",
-          "limit": {
-            "context": 16384,
-            "output": 8192
           }
         }
       }

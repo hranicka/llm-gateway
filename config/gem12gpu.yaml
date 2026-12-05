@@ -37,8 +37,11 @@ models:
   #   63.0% coverage, 90.5–96.7% decode hit rate) alongside 928 MiB Q8_0 MTP
   #   (3-token verify windows) and 32,768 resident int8 KV cells (--kv-resident
   #   32768; full 262K KV in 2.58 GiB pinned RAM, 90.9% VRAM KV hits at 120K).
-  #   --conversation-cache-mib 512 keeps host RAM within 30.2 GiB; PLE stays on
-  #   NVMe SSD via direct I/O; STRATA_ADAPT_OVERLAP=1 overlaps cache uploads.
+  #   --conversation-cache-mib 3072 and --conversation-cache-min-free-mib 1536
+  #   park 100K–180K sessions and spill to NVMe SSD so small_model / subagent
+  #   calls restore in ms instead of re-reading from 0, while keeping >=1.5 GiB
+  #   RAM free; PLE stays on NVMe SSD via direct I/O; STRATA_ADAPT_OVERLAP=1
+  #   overlaps cache uploads.
   # - Vision: CPU strata-vision (mmproj-BF16.gguf, ~916 MB RSS, 0 VRAM).
   #   (.strata packs do not support vision on Linux CUDA yet, so GGUF is used.)
   # - API parity: serve/server.py handles /v1/chat/completions, /v1/messages,

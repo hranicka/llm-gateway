@@ -9,7 +9,8 @@
 # Run as the normal gateway user (never root). Environment overrides:
 #   STRATA_MODEL=ud-iq4_xs   STRATA_CONTEXT=262144   STRATA_KV=int8
 #   STRATA_VRAM_RESERVE_MIB=192  STRATA_KV_RESIDENT=32768  STRATA_PREFILL=4096
-#   STRATA_CONV_CACHE_MIB=512    STRATA_ALIAS=qwen-4-35b-a3b  STRATA_PORT=1235
+#   STRATA_CONV_CACHE_MIB=3072   STRATA_CONV_MIN_FREE_MIB=1536
+#   STRATA_ALIAS=qwen-4-35b-a3b  STRATA_PORT=1235
 #   STRATA_UPDATE=1 (runs `strata update` if already installed)
 
 set -euo pipefail
@@ -25,7 +26,8 @@ STRATA_KV="${STRATA_KV:-int8}"
 STRATA_VRAM_RESERVE_MIB="${STRATA_VRAM_RESERVE_MIB:-192}"
 STRATA_KV_RESIDENT="${STRATA_KV_RESIDENT:-32768}"
 STRATA_PREFILL="${STRATA_PREFILL:-4096}"
-STRATA_CONV_CACHE_MIB="${STRATA_CONV_CACHE_MIB:-512}"
+STRATA_CONV_CACHE_MIB="${STRATA_CONV_CACHE_MIB:-3072}"
+STRATA_CONV_MIN_FREE_MIB="${STRATA_CONV_MIN_FREE_MIB:-1536}"
 STRATA_ALIAS="${STRATA_ALIAS:-qwen-4-35b-a3b}"
 STRATA_PORT="${STRATA_PORT:-1235}"
 STRATA_UPDATE="${STRATA_UPDATE:-0}"
@@ -94,10 +96,10 @@ echo "[3/4] Preparing Strata ${STRATA_MODEL} (ctx=${STRATA_CONTEXT}, kv=${STRATA
 "${STRATA_CUR}/python/bin/python3" - \
 	"$STRATA_CUR" "$STRATA_MODEL" "$STRATA_CONTEXT" "$STRATA_KV" \
 	"$STRATA_VRAM_RESERVE_MIB" "$STRATA_KV_RESIDENT" "$STRATA_PREFILL" \
-	"$STRATA_CONV_CACHE_MIB" "$STRATA_PORT" <<'PY'
+	"$STRATA_CONV_CACHE_MIB" "$STRATA_CONV_MIN_FREE_MIB" "$STRATA_PORT" <<'PY'
 import sys
 
-cur_dir, model, ctx, kv, vram_res, kv_res, prefill, conv_mib, port = sys.argv[1:10]
+cur_dir, model, ctx, kv, vram_res, kv_res, prefill, conv_mib, conv_min_free, port = sys.argv[1:11]
 sys.path.insert(0, cur_dir)
 
 from strata_cli.cli import main as cli_main  # noqa: E402
@@ -121,6 +123,7 @@ sys.argv = [
     "--set", f"kv-resident={kv_res}",
     "--set", f"prefill={prefill}",
     "--set", f"conversation-cache-mib={conv_mib}",
+    "--set", f"conversation-cache-min-free-mib={conv_min_free}",
     "--set", "STRATA_ADAPT_OVERLAP=1",
     "--port", port,
     "--access", "local",

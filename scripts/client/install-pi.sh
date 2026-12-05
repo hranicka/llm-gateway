@@ -3,7 +3,7 @@
 #
 # Installs Pi (the `pi` coding agent, https://pi.dev) and syncs this repo's
 # config/pi/agent into the agent directory (~/.pi/agent):
-#   models.json      gateway + laptop providers and models (copied; the old
+#   models.json      gateway provider and models (copied; the old
 #                    file is kept as models.json.bak-<timestamp> when it differs)
 #   subagent-roles.json  which model and effort each subagent role gets per profile
 #   settings.json    merged into the existing file with jq (Pi's own keys such as

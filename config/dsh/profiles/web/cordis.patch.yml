@@ -6,7 +6,7 @@
   config:
     welcomeNoticeVersion: 2026-09-28.1
 
-# llm-gateway models (gem12 eGPU + laptop), same set as opencode/omp.
+# llm-gateway models (gem12 eGPU), same set as opencode/omp.
 # Mirrored in the llm-gateway repo at config/dsh/profiles/web/cordis.patch.yml.
 - id: llm-pi-ai
   name: "@deepseek-ai/dsh-llm-pi-ai"
@@ -61,24 +61,6 @@
               low: low
               high: high
               xhigh: xhigh
-      local-laptop:
-        displayName: Local Laptop
-        api: openai-completions
-        baseURL: http://127.0.0.1:1234/v1
-        headers:
-          Authorization: Bearer unused
-        compat:
-          supportsDeveloperRole: false
-          maxTokensField: max_tokens
-        models:
-          - id: qwen-3.5-4b
-            name: Qwen 3.5 4B
-            contextWindow: 16384
-            maxTokens: 8192
-          - id: gemma-4-2b
-            name: Gemma 4 2B
-            contextWindow: 16384
-            maxTokens: 8192
 
 # Optional: start fresh sessions on the local eGPU instead of the DeepSeek
 # account (dsh defaults new agents to deepseek-official/deepseek-flash).
