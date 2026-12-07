@@ -267,6 +267,29 @@ Run [`scripts/server/install-strata.sh`](scripts/server/install-strata.sh) as yo
 
 It installs Strata Terminal, pre-seeds shared HuggingFace cache blobs (if present) via hardlinks, downloads/prepares `Qwen4-35B-A3B` (`UD-IQ4_XS`, 262,144 context, `int8` elastic KV, `q4_0` MTP sidecar, and CPU `strata-vision` with `mmproj-BF16.gguf`), tunes the conversation cache (`4096 MiB` budget, `512 MiB` RAM floor, NVMe SSD spill so `small_model` / subagent turns do not evict long sessions up to 245K tokens), enables lossless MTP acceleration flags (`drafting: "mtp"`, `--mtp-hnorm stream`, `--mtp-q4 all`, `--mtp-draft-vocab draft_vocab_latin.bin`, `--spec 3`), and writes `~/.config/llm-gateway/strata-qwen-4-35b-a3b.json` with `aliases: ["qwen-4-35b-a3b"]`. The gateway then launches `serve/server.py --engine strata` in the foreground (on `/health`, `/v1/chat/completions`, `/v1/messages`, `/v1/responses`), so switching away to another model terminates the entire process group and frees VRAM cleanly. Note that `.strata` packs do not support vision on Linux CUDA yet, which is why the installer uses the GGUF path (`UD-IQ4_XS`).
 
+#### Measured benchmarks on `gem12` (RTX 5060 Ti 16 GB eGPU + 32 GB RAM)
+
+Measured with Strata `0.2.28` (engine `0.1.75.1` CUDA 13), `--kv int8`, `262,144` context, CPU `strata-vision`, `--spec 3 --spec-min-p 0.5`:
+
+| Metric / Workload | `UD-IQ4_XS` baseline (`1204` Q8 MTP, default flags, `3072/1536` cache) | **`UD-IQ4_XS` (current)** (`1207` `q4_0` MTP + `--mtp-hnorm stream --mtp-q4 all --mtp-draft-vocab draft_vocab_latin.bin`, `4096/512` cache) | `UD-Q4_K_XL` (`1207` `q4_0` MTP + same lossless flags) |
+|---|---|---|---|
+| **BF16 Parity (Strata probe)** | `97.05%` top-1 · `KL 0.0207` | `97.05%` top-1 · `KL 0.0207` | `97.69%` top-1 · `KL 0.0153` |
+| **Experts in RAM / GPU Cache** | `16.25 GiB` / `6,529` (`10.36 GiB`) | **`16.25 GiB` / `6,691` (`10.62 GiB`)** | `19.92 GiB` / `5,304` (`10.32 GiB`) |
+| **Cold startup load** | ~11 s | **~11 s** | ~146 s |
+| **`prose`** (pp / tg) | `97.1` / `140.6 t/s` | **`112.9` / `148.3 t/s`** | `81.8` / `128.7 t/s` |
+| **`code_edit`** (pp / tg) | `1,910.9` / `287.5 t/s` | **`2,047.4` / `304.0 t/s`** | `1,386.8` / `256.0 t/s` |
+| **`thinking`** (`high`, 2K tok) | `148.7` / `155.4 t/s` | **`149.3` / `155.5 t/s`** *(166.5 t/s isolated)* | `66.2` / `133.5 t/s` |
+| **`ctx_100k`** (`100.5K`, pp / tg) | `2,383.0` / `122.2 t/s` | **`2,439.6` / `136.3 t/s`** *(140.1 t/s isolated)* | `1,794.5` / `118.7 t/s` |
+| **`ctx_200k`** (`200.8K`, pp / tg) | `2,170.4` / `115.6 t/s` | **`2,209.9` / `122.8 t/s`** | `1,672.4` / `113.1 t/s` |
+| **`ctx_245k` cold** (`245.0K`, pp / tg) | *(not measured)* | **`2,140.2` (`114.6 s`) / `129.1 t/s`** | `1,641.8` (`149.4 s`) / `117.9 t/s` |
+| **`vision_smoke`** | `137.8 t/s` (`1.07 s`) | **`168.3 t/s`** | `104.7 t/s` (`1.71 s`) |
+| **Agent/context switch @ 100K** | Parked in `~357 ms` (`101K`) | **Parked in RAM/SSD (`~0.36 s`)** | Failed to park even at `min-free 0` (`55.8 s` cold re-read) |
+| **Agent/context switch @ 185K–200K** | Parked in `1,204 ms` (`201K`) | **Parked in RAM/SSD (`1.2 s`)** | Failed to park (`109.3 s` cold re-read at 185K) |
+| **Agent/context switch @ 245K** *(subagent → resume)* | Skipped (`3,464 MiB > 3,072` budget → `114.4 s` re-read) | **Parked `245,466` tok in `1.37 s` → restored `245,035` tok in `193.5 ms` → `1.14 s` TTFT (`3.04 s` wall, `130.3 t/s`, `0.0 MiB` swap)** | Failed to park (`149.5 s` TTFT, `0` cached cold re-read) |
+| **6-task executable coding A/B** | — | **`4/6` tasks (`12/14` checks) @ `176–188 t/s`** | `2/6` tasks (`9/14` checks) @ `149–167 t/s` |
+
+`UD-IQ4_XS` is selected for 32 GB hosts: it provides faster prefill and decode, `6,691` VRAM-resident experts (`q4_0` MTP frees ~400 MB VRAM over Q8), and instant subagent context parking up to `245K` tokens (`0 MiB` swap), whereas `UD-Q4_K_XL` leaves too little free host RAM to admit 100K–245K snapshots and falls back to 56–150 s cold re-reads on every subagent switch.
+
 ### Installation notes for vLLM
 
 The vLLM installer (`scripts/server/install-vllm-globally.sh`) creates a uv-managed venv at `/opt/vllm/venv` with torch + vLLM (pinned to CUDA 13.0 wheels for Blackwell support) and symlinks `vllm` into `/usr/local/bin`. PyTorch ships its own CUDA runtime (cu130) — it does not conflict with the system `cuda-toolkit-12`. The `nvidia-cuda-nvcc` package is also installed: NVFP4 models on Blackwell (sm_120) require FlashInfer to JIT-compile FP4 CUTLASS kernels at first run, which needs `nvcc`. The wrapper at `/usr/local/bin/vllm` sets `CUDA_HOME` and `PATH` so FlashInfer finds nvcc automatically. vLLM auto-detects the compressed-tensors quantization format from the model's `config.json` so no explicit `--quantization` flag is required — only `--kv-cache-dtype fp8` is passed explicitly to enable 8-bit KV cache for long context (131K on 16 GB VRAM). vllm serve exposes OpenAI-compatible API endpoints (`/v1/chat/completions`, `/v1/models`) which the gateway proxies transparently.
