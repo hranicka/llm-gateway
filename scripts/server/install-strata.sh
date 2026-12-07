@@ -10,6 +10,8 @@
 #   STRATA_MODEL=ud-iq4_xs   STRATA_CONTEXT=262144   STRATA_KV=int8
 #   STRATA_VRAM_RESERVE_MIB=192  STRATA_KV_RESIDENT=32768  STRATA_PREFILL=4096
 #   STRATA_CONV_CACHE_MIB=3072   STRATA_CONV_MIN_FREE_MIB=1536
+#   STRATA_MTP_HNORM=stream      STRATA_MTP_Q4=all
+#   STRATA_MTP_DRAFT_VOCAB=draft_vocab_latin.bin
 #   STRATA_ALIAS=qwen-4-35b-a3b  STRATA_PORT=1235
 #   STRATA_UPDATE=1 (runs `strata update` if already installed)
 
@@ -28,6 +30,9 @@ STRATA_KV_RESIDENT="${STRATA_KV_RESIDENT:-32768}"
 STRATA_PREFILL="${STRATA_PREFILL:-4096}"
 STRATA_CONV_CACHE_MIB="${STRATA_CONV_CACHE_MIB:-3072}"
 STRATA_CONV_MIN_FREE_MIB="${STRATA_CONV_MIN_FREE_MIB:-1536}"
+STRATA_MTP_HNORM="${STRATA_MTP_HNORM:-stream}"
+STRATA_MTP_Q4="${STRATA_MTP_Q4:-all}"
+STRATA_MTP_DRAFT_VOCAB="${STRATA_MTP_DRAFT_VOCAB:-draft_vocab_latin.bin}"
 STRATA_ALIAS="${STRATA_ALIAS:-qwen-4-35b-a3b}"
 STRATA_PORT="${STRATA_PORT:-1235}"
 STRATA_UPDATE="${STRATA_UPDATE:-0}"
@@ -137,13 +142,13 @@ PY
 # 4. Export gateway-managed run config with alias and stable current/ cwd
 echo "[4/4] Writing gateway Strata config: ${OUT_JSON}..."
 mkdir -p "$GATEWAY_CFG_DIR"
-"${STRATA_CUR}/python/bin/python3" - "$STRATA_STATE" "$STRATA_MODEL" "$STRATA_CONTEXT" "$STRATA_ALIAS" "$STRATA_PORT" "$STRATA_CUR" "$OUT_JSON" <<'PY'
+"${STRATA_CUR}/python/bin/python3" - "$STRATA_STATE" "$STRATA_MODEL" "$STRATA_CONTEXT" "$STRATA_ALIAS" "$STRATA_PORT" "$STRATA_CUR" "$OUT_JSON" "$STRATA_MTP_HNORM" "$STRATA_MTP_Q4" "$STRATA_MTP_DRAFT_VOCAB" <<'PY'
 import glob
 import json
 import os
 import sys
 
-state_dir, model, ctx, alias, port, cur_dir, out_path = sys.argv[1:8]
+state_dir, model, ctx, alias, port, cur_dir, out_path, mtp_hnorm, mtp_q4, mtp_vocab = sys.argv[1:11]
 candidates = [
     p for p in glob.glob(os.path.join(state_dir, f"{model.lower()}-*.json"))
     if not p.endswith(".choices.json")
@@ -164,11 +169,36 @@ if chosen is None:
     with open(candidates[0], encoding="utf-8") as f:
         chosen = json.load(f)
 
+def set_flag(arg_list, flag, value):
+    out = []
+    i = 0
+    while i < len(arg_list):
+        if arg_list[i] == flag:
+            i += 2 if i + 1 < len(arg_list) and not str(arg_list[i + 1]).startswith("--") else 1
+            continue
+        out.append(arg_list[i])
+        i += 1
+    if value:
+        out.extend([flag, value])
+    return out
+
+vocab_path = ""
+if mtp_vocab:
+    vocab_path = mtp_vocab if os.path.isabs(mtp_vocab) else os.path.join(cur_dir, "data", mtp_vocab)
+
 chosen["aliases"] = [alias]
 chosen["cwd"] = cur_dir
 chosen["host"] = "127.0.0.1"
 chosen["port"] = int(port)
 chosen["open_browser"] = False
+# "drafting": "mtp" stops serve/server.py's drafting.apply() from stripping --mtp-* flags.
+chosen["drafting"] = "mtp"
+for key in ("args", "user_args"):
+    lst = list(chosen.get(key) or [])
+    lst = set_flag(lst, "--mtp-hnorm", mtp_hnorm)
+    lst = set_flag(lst, "--mtp-q4", mtp_q4)
+    lst = set_flag(lst, "--mtp-draft-vocab", vocab_path)
+    chosen[key] = lst
 env = dict(chosen.get("env") or {})
 env["STRATA_ADAPT_OVERLAP"] = "1"
 chosen["env"] = env
