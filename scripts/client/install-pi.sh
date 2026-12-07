@@ -77,6 +77,7 @@ fi
 jq -s --arg dirs "$SKILL_DIRS" '
 	.[0] as $live | .[1] as $repo
 	| ($live * $repo)
+	| if ($repo | has("thinkingBudgets") | not) then del(.thinkingBudgets) else . end
 	| .skills = ((($live.skills // []) + ($dirs | split(":") | map(select(length > 0)))) | unique)
 	| if (.skills | length) == 0 then del(.skills) else . end
 ' "$LIVE" "$SRC/settings.json" > "$LIVE.new"

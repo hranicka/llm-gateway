@@ -2,15 +2,9 @@
   "defaultProvider": "network-gem12",
   "defaultModel": "qwen-4-35b-a3b",
   "defaultThinkingLevel": "high",
-  "thinkingBudgets": {
-    "minimal": 4000,
-    "low": 4000,
-    "medium": 7500,
-    "high": 12000
-  },
   "compaction": {
     "enabled": true,
-    "reserveTokens": 20480,
+    "reserveTokens": 32768,
     "keepRecentTokens": 20000
   },
   "httpIdleTimeoutMs": 900000,

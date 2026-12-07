@@ -19,8 +19,7 @@
             "omitWhenOff": true
           },
           "preserve_thinking": true
-        },
-        "thinkingTokenBudgetField": "thinking_budget_tokens"
+        }
       },
       "models": [
         {
@@ -46,7 +45,7 @@
             "cacheWrite": 0
           },
           "contextWindow": 262144,
-          "maxTokens": 20480
+          "maxTokens": 32768
         }
       ]
     }

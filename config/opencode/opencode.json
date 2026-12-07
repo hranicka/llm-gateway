@@ -115,16 +115,15 @@
           "modalities": {"input": ["text", "image"], "output": ["text"]},
           "limit": {
             "context": 262144,
-            "output": 20480
+            "output": 32768
           },
           "options": {
-            "chat_template_kwargs": {"reasoning_effort": "high"},
-            "thinking_budget_tokens": 7500
+            "chat_template_kwargs": {"reasoning_effort": "high"}
           },
           "variants": {
-            "xhigh": {"chat_template_kwargs": {"reasoning_effort": "xhigh"}, "thinking_budget_tokens": 12000},
+            "xhigh": {"chat_template_kwargs": {"reasoning_effort": "xhigh"}},
             "high": {"chat_template_kwargs": {"reasoning_effort": "high"}},
-            "low": {"chat_template_kwargs": {"reasoning_effort": "low"}, "thinking_budget_tokens": 4000},
+            "low": {"chat_template_kwargs": {"reasoning_effort": "low"}},
             "none": {"chat_template_kwargs": {"enable_thinking": false, "reasoning_effort": "off"}},
             "instruct": {"chat_template_kwargs": {"enable_thinking": false, "reasoning_effort": "off"}, "temperature": 0.7, "top_p": 0.8, "presence_penalty": 1.5}
           }

@@ -41,20 +41,11 @@
               $var: thinking.effort
               omitWhenOff: true
             preserve_thinking: true
-          # llama.cpp's thinking-budget request field (the alias honoured by
-          # every build). Budget per effort level: xhigh reads the "high"
-          # bucket and gets room for plan/slow work; low stays quick.
-          thinkingTokenBudgetField: thinking_budget_tokens
-        thinkingBudgets:
-          minimal: 4000
-          low: 4000
-          medium: 7500
-          high: 12000
         models:
           - id: qwen-4-35b-a3b
             name: Qwen 4 35B A3B
             contextWindow: 262144
-            maxTokens: 20480
+            maxTokens: 32768
             input: [ text, image ]
             reasoningEfforts:
               off:
@@ -84,12 +75,12 @@
 # Compaction: trigger = floor(min(W * thresholdRatio, W - O - headroomTokens)),
 # W = context window, O = the route's maxTokens (output reserve). Stock (ratio
 # 0.8, headroom 65536) compacts at ~33K on a 131K window. Here: ratio 0.9,
-# headroom 4096, O 20480:
-#   262144 (qwen-4-35b-a3b)         -> 235929 (the ratio binds)
-# Each 4096 tokens of maxTokens moves the trigger by 4096; thinking budgets
-# (4000/7500/12000) are sized to leave 8K+ of answer room under that cap.
+# headroom 4096, O 32768:
+#   262144 (qwen-4-35b-a3b)         -> 225280 (the output reserve binds)
+# Each 4096 tokens of maxTokens moves the trigger by 4096; Qwen 4 relies on
+# native reasoning_effort without per-level thinking_budget_tokens caps.
 # Compaction keeps the newest 16% of W - O verbatim (~17K) plus the summary
-# (cap 20480 = the output reserve, so the summary request at the trigger still
+# (cap 32768 = the output reserve, so the summary request at the trigger still
 # fits; thinking tokens count against it and a truncated summary is discarded).
 # Overflow errors from the server still trigger one reactive compaction.
 #
@@ -180,7 +171,7 @@
               config:
                 thresholdRatio: 0.9
                 headroomTokens: 4096
-                maxTokens: 20480
+                maxTokens: 32768
             - id: command-compact
               name: '@deepseek-ai/dsh-command-compact'
             - id: tool-result-pruner

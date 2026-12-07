@@ -24,29 +24,30 @@ models:
   # eGPU:   16GB NVIDIA RTX 5060 Ti over OCuLink (PCIe direct, high bandwidth).
 
   # MoE (35B A3B + 20.5B n-gram PLE): Unsloth Dynamic UD-IQ4_XS via Strata
-  # (v0.2.28 / engine 0.1.74 CUDA 13; prerequisite: ./scripts/server/install-strata.sh).
-  # - Measured on gem12 (262,144 ctx, CPU vision, Q8_0 MTP) vs llama-server:
-  #   - prose decode:   127.9 t/s (vs 63.5 on UD-Q4_K_M / 67.3 on UD-IQ4_XS)
-  #   - code edit:      1,874.5 t/s pp / 286.2 t/s tg (vs 924.4 / 151.0)
-  #   - thinking high:  125.9 t/s (139.7 default, vs 59.9)
-  #   - 51K context:    2,459.9 t/s pp / 170.1 t/s tg (vs 1,110.2 / 56.5)
-  #   - 120K context:   2,342.5 t/s pp / 120.4 t/s tg (vs 1,094.9 / 31.3)
-  #   - vision smoke:   0.95s wall / 0.61s TTFT (resident CPU strata-vision)
+  # (v0.2.28 / engine 0.1.75.1 CUDA 13; prerequisite: ./scripts/server/install-strata.sh).
+  # - Measured on gem12 (262,144 ctx, CPU vision, Dec 7 q4_0 MTP +
+  #   --mtp-hnorm stream --mtp-q4 all --mtp-draft-vocab draft_vocab_latin.bin --spec 3):
+  #   - prose decode:   148.3 t/s (112.9 t/s pp)
+  #   - code edit:      2,047.4 t/s pp / 304.0 t/s tg
+  #   - thinking high:  155.5–166.5 t/s tg
+  #   - 100K context:   2,439.6 t/s pp / 136.3 t/s tg
+  #   - 200K context:   2,209.9 t/s pp / 122.8 t/s tg
+  #   - 245K context:   2,140.2 t/s pp / 129.1 t/s tg
+  #   - vision smoke:   168.3 t/s (resident CPU strata-vision)
   # - Memory budget (~15.6 GiB / 16.3 GiB VRAM, ~26.2 GiB peak of 30.2 GiB RAM):
-  #   --vram-reserve-mib 192 gives 6,452 of 10,240 experts in VRAM (10.24 GiB,
-  #   63.0% coverage, 90.5–96.7% decode hit rate) alongside 928 MiB Q8_0 MTP
-  #   (3-token verify windows) and 32,768 resident int8 KV cells (--kv-resident
-  #   32768; full 262K KV in 2.58 GiB pinned RAM, 90.9% VRAM KV hits at 120K).
-  #   --conversation-cache-mib 3072 and --conversation-cache-min-free-mib 1536
-  #   park 100K–180K sessions and spill to NVMe SSD so small_model / subagent
-  #   calls restore in ms instead of re-reading from 0, while keeping >=1.5 GiB
-  #   RAM free; PLE stays on NVMe SSD via direct I/O; STRATA_ADAPT_OVERLAP=1
+  #   --vram-reserve-mib 192 with 453 MiB q4_0 MTP gives 6,691 of 10,240 experts
+  #   in VRAM (10.62 GiB) alongside 32,768 resident int8 KV cells (--kv-resident
+  #   32768; full 262K KV in 2.58 GiB pinned RAM).
+  #   --conversation-cache-mib 4096 and --conversation-cache-min-free-mib 512
+  #   park sessions up to 245K tokens (1.37 s park / 193.5 ms restore / 1.14 s TTFT,
+  #   0 MiB swap) and spill to NVMe SSD so subagent switches do not trigger cold
+  #   re-reads; PLE stays on NVMe SSD via direct I/O; STRATA_ADAPT_OVERLAP=1
   #   overlaps cache uploads.
   # - Vision: CPU strata-vision (mmproj-BF16.gguf, ~916 MB RSS, 0 VRAM).
   #   (.strata packs do not support vision on Linux CUDA yet, so GGUF is used.)
   # - API parity: serve/server.py handles /v1/chat/completions, /v1/messages,
-  #   /v1/responses, tools, reasoning_effort (xhigh/high/low/off), and
-  #   thinking_budget_tokens, with alias qwen-4-35b-a3b in the Strata JSON.
+  #   /v1/responses, tools, and reasoning_effort (xhigh/high/low/off), with alias
+  #   qwen-4-35b-a3b in the Strata JSON.
   qwen-4-35b-a3b:
     command: |
       cd "$HOME/.local/share/strata/terminal/current" &&

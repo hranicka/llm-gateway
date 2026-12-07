@@ -8,7 +8,7 @@ providers:
         name: Qwen 4 35B A3B
         reasoning: true
         contextWindow: 262144
-        maxTokens: 20480
+        maxTokens: 32768
         cost: { input: 0.04, output: 0.5, cacheRead: 0.005, cacheWrite: 0 }
         input: [text, image]
         timeout: 1800
@@ -24,7 +24,4 @@ providers:
           supportsReasoningEffort: true
           supportsReasoningParams: true
           thinkingFormat: qwen
-          extraBody:
-            reasoning_budget_tokens: 7500
-            thinking_budget_tokens: 7500
 
