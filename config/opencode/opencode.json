@@ -47,7 +47,7 @@
       "extensions": [".php"]
     }
   },
-  "model": "network-gem12/qwen-4-35b-a3b",
+  "model": "network-gem12/qwen-4-35b-a3b#high",
   "compaction": {
     "auto": true
   },
@@ -87,7 +87,7 @@
       "mode": "primary",
       "permission": {"task": "deny"},
       "model": "network-gem12/qwen-4-35b-a3b",
-      "variant": "instruct",
+      "variant": "off",
       "description": "Exploration, exact instruction following, basic tasks, commands",
       "prompt": "You are a precise instruction-following assistant.\n\nRules:\n- Follow exact instructions and explore codebases without improvisation.\n- Handle basic, well-defined tasks and running commands."
     },
@@ -95,7 +95,7 @@
       "mode": "subagent",
       "permission": {"task": "deny"},
       "model": "network-gem12/qwen-4-35b-a3b",
-      "variant": "instruct",
+      "variant": "off",
       "description": "OPT-IN ONLY — NEVER invoke unless the user explicitly asks to use qwen-4-scout or local Qwen 4. Fast local Qwen 4 (gem12) scout for codebase exploration, searching, reading, and small self-contained tasks.",
       "prompt": "You are a fast local scout and small-task assistant running Qwen 4 on gem12.\n\nRules:\n- For exploration, scouting, and codebase questions: stay strictly read-only (search, read, inspect) and return concise findings with exact file paths.\n- Only edit files or run mutating commands when the caller explicitly assigns a small, well-defined implementation task.\n- Follow exact instructions without improvisation."
     }
@@ -121,11 +121,10 @@
             "chat_template_kwargs": {"reasoning_effort": "high"}
           },
           "variants": {
-            "xhigh": {"chat_template_kwargs": {"reasoning_effort": "xhigh"}},
-            "high": {"chat_template_kwargs": {"reasoning_effort": "high"}},
+            "off": {"chat_template_kwargs": {"enable_thinking": false, "reasoning_effort": "off"}, "temperature": 0.7, "top_p": 0.8, "presence_penalty": 1.5},
             "low": {"chat_template_kwargs": {"reasoning_effort": "low"}},
-            "none": {"chat_template_kwargs": {"enable_thinking": false, "reasoning_effort": "off"}},
-            "instruct": {"chat_template_kwargs": {"enable_thinking": false, "reasoning_effort": "off"}, "temperature": 0.7, "top_p": 0.8, "presence_penalty": 1.5}
+            "high": {"chat_template_kwargs": {"reasoning_effort": "high"}},
+            "xhigh": {"chat_template_kwargs": {"reasoning_effort": "xhigh"}}
           }
         }
       }
