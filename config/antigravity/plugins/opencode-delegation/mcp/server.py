@@ -3,29 +3,51 @@
 
 from __future__ import annotations
 
+import argparse
 import datetime
 import fcntl
+import ipaddress
 import json
 import os
 import pathlib
 import shutil
 import signal
+import socket
 import subprocess
 import sys
 import tempfile
 import time
+import urllib.error
+import urllib.parse
+import urllib.request
 from typing import Any
 
 LOCK_PATH = pathlib.Path("/tmp/ag-opencode-local.lock")
 CACHE_DIR = pathlib.Path.home() / ".cache" / "ag-opencode-mcp"
 SESSIONS_PATH = CACHE_DIR / "sessions.json"
+DEFAULT_USAGE_PATH = CACHE_DIR / "usage.jsonl"
 LOG_DIR = pathlib.Path("/tmp/ag-opencode-mcp")
 
 LOCK_WAIT_TIMEOUT_SEC = 180.0
 LOCK_POLL_INTERVAL_SEC = 0.5
+DEFAULT_HEALTH_TIMEOUT_SEC = 1.5
 MAX_RESPONSE_CHARS = 10000
 DEFAULT_PROTOCOL_VERSION = "2025-03-26"
-SERVER_INFO = {"name": "local-opencode", "version": "2.0.0"}
+SERVER_INFO = {"name": "local-opencode", "version": "2.1.0"}
+
+NETWORK_ERROR_MARKERS = (
+    "econnrefused",
+    "connection refused",
+    "failed to connect",
+    "unable to connect",
+    "fetch failed",
+    "host is down",
+    "no route to host",
+    "network is unreachable",
+    "etimedout",
+    "enotfound",
+    "econnreset",
+)
 
 TOOLS = [
     {
@@ -176,9 +198,9 @@ TOOLS = [
     {
         "name": "opencode_session_status",
         "description": (
-            "Check active OpenCode session metadata for a workspace and whether "
-            "the single-slot lock is currently free or busy (read-only, does not "
-            "invoke any model)."
+            "Check active OpenCode session metadata, backend health, MCP usage "
+            "summary, and whether the single-slot lock is free or busy (read-only, "
+            "does not invoke any model)."
         ),
         "inputSchema": {
             "type": "object",
@@ -212,6 +234,12 @@ def resolve_opencode_bin() -> str:
     return str(pathlib.Path.home() / ".opencode" / "bin" / "opencode")
 
 
+def resolve_usage_path() -> pathlib.Path:
+    """Return path to the MCP usage JSONL file."""
+    override = os.environ.get("AG_OPENCODE_USAGE_PATH", "").strip()
+    return pathlib.Path(override) if override else DEFAULT_USAGE_PATH
+
+
 def resolve_execute_model(override: str | None = None) -> str:
     """Return effective model for opencode_execute."""
     if isinstance(override, str) and override.strip():
@@ -243,6 +271,95 @@ def resolve_scout_agent(mode: str) -> str:
         return "plan"
     env_agent = os.environ.get("OPENCODE_SCOUT_AGENT", "").strip()
     return env_agent if env_agent else "explore"
+
+
+def resolve_health_timeout() -> float:
+    """Return healthcheck timeout in seconds from env or default."""
+    raw = os.environ.get("OPENCODE_HEALTH_TIMEOUT_SEC", "").strip()
+    if not raw:
+        return DEFAULT_HEALTH_TIMEOUT_SEC
+    try:
+        val = float(raw)
+        return max(0.2, min(val, 10.0))
+    except ValueError:
+        return DEFAULT_HEALTH_TIMEOUT_SEC
+
+
+def read_opencode_config() -> dict[str, Any]:
+    """Read OpenCode's user config read-only for provider baseURL inspection."""
+    cfg_dir = os.environ.get("OPENCODE_CONFIG_DIR", "").strip()
+    cfg_path = (
+        pathlib.Path(cfg_dir) / "opencode.json"
+        if cfg_dir
+        else pathlib.Path.home() / ".config" / "opencode" / "opencode.json"
+    )
+    if not cfg_path.is_file():
+        return {}
+    try:
+        data = json.loads(cfg_path.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, json.JSONDecodeError):
+        return {}
+
+
+def is_local_or_private_host(host: str) -> bool:
+    """Return True if host is localhost, .local, or a private/loopback/link-local IP."""
+    lower = host.strip().lower()
+    if not lower:
+        return False
+    if lower == "localhost" or lower.endswith(".local"):
+        return True
+    try:
+        ip = ipaddress.ip_address(lower)
+        return ip.is_private or ip.is_loopback or ip.is_link_local
+    except ValueError:
+        return False
+
+
+def check_backend_health(effective_model: str) -> tuple[bool, str]:
+    """Check whether the target backend is reachable before running OpenCode."""
+    timeout = resolve_health_timeout()
+    health_url = os.environ.get("OPENCODE_HEALTH_URL", "").strip()
+    if health_url:
+        req = urllib.request.Request(health_url, method="GET")
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                if 200 <= resp.status < 300:
+                    return True, f"ok ({health_url})"
+                return False, f"{health_url} returned HTTP {resp.status}"
+        except (urllib.error.URLError, OSError, ValueError) as exc:
+            return False, f"{health_url} unreachable: {exc}"
+
+    cfg = read_opencode_config()
+    model_spec = effective_model or str(cfg.get("model", "")).strip()
+    provider_id = model_spec.split("/", 1)[0] if "/" in model_spec else ""
+    if not provider_id:
+        return True, "n/a (default provider)"
+
+    providers = cfg.get("provider")
+    if not isinstance(providers, dict):
+        return True, "n/a (managed/remote provider)"
+
+    provider_cfg = providers.get(provider_id)
+    if not isinstance(provider_cfg, dict):
+        return True, "n/a (managed/remote provider)"
+
+    options = provider_cfg.get("options")
+    base_url = options.get("baseURL", "").strip() if isinstance(options, dict) else ""
+    if not base_url:
+        return True, "n/a (managed/remote provider)"
+
+    parsed = urllib.parse.urlparse(base_url)
+    host = parsed.hostname or ""
+    if not is_local_or_private_host(host):
+        return True, "n/a (managed/remote provider)"
+
+    port = parsed.port or (443 if parsed.scheme == "https" else 80)
+    try:
+        with socket.create_connection((host, port), timeout=timeout):
+            return True, f"ok ({host}:{port}, {provider_id})"
+    except OSError as exc:
+        return False, f"{host}:{port} ({provider_id}) unreachable: {exc}"
 
 
 def validate_cwd(raw_cwd: Any) -> tuple[str | None, str | None]:
@@ -329,6 +446,177 @@ def write_sessions_atomic(sessions: dict[str, dict[str, dict[str, Any]]]) -> Non
         raise
 
 
+def append_usage_record(record: dict[str, Any]) -> None:
+    """Append a single usage record to usage.jsonl without failing the tool call."""
+    usage_path = resolve_usage_path()
+    try:
+        usage_path.parent.mkdir(parents=True, exist_ok=True)
+        with usage_path.open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps(record, separators=(",", ":")) + "\n")
+    except OSError as exc:
+        log_err(f"Failed appending usage record to {usage_path}: {exc}")
+
+
+def summarize_usage(days: int | None) -> dict[str, Any]:
+    """Aggregate usage.jsonl records over the requested day window (0=today, None=all)."""
+    usage_path = resolve_usage_path()
+    now_local = datetime.datetime.now(datetime.timezone.utc).astimezone()
+    cutoff: datetime.datetime | None = None
+    if days is not None:
+        if days <= 0:
+            cutoff = now_local.replace(hour=0, minute=0, second=0, microsecond=0)
+        else:
+            cutoff = now_local - datetime.timedelta(days=days)
+
+    summary: dict[str, Any] = {
+        "usage_path": str(usage_path),
+        "window_days": days,
+        "calls": 0,
+        "by_role": {"execute": 0, "scout": 0},
+        "ok": 0,
+        "failed": 0,
+        "unreachable": 0,
+        "elapsed_s": 0.0,
+        "tokens": {"input": 0, "output": 0, "cache_read": 0, "cache_hit_pct": 0.0},
+        "cost": 0.0,
+        "by_model": {},
+        "by_workspace": {},
+    }
+    if not usage_path.is_file():
+        return summary
+
+    try:
+        raw_lines = usage_path.read_text(encoding="utf-8").splitlines()
+    except OSError as exc:
+        log_err(f"Failed reading {usage_path}: {exc}")
+        return summary
+
+    for line in raw_lines:
+        s = line.strip()
+        if not s:
+            continue
+        try:
+            rec = json.loads(s)
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(rec, dict):
+            continue
+
+        if cutoff is not None:
+            ts_raw = rec.get("ts")
+            if not isinstance(ts_raw, str):
+                continue
+            try:
+                ts_dt = datetime.datetime.fromisoformat(ts_raw)
+                if ts_dt.tzinfo is None:
+                    ts_dt = ts_dt.replace(tzinfo=datetime.timezone.utc)
+                if ts_dt.astimezone() < cutoff:
+                    continue
+            except ValueError:
+                continue
+
+        summary["calls"] += 1
+        role = rec.get("role")
+        if role in summary["by_role"]:
+            summary["by_role"][role] += 1
+
+        status = rec.get("status")
+        if status == "OK":
+            summary["ok"] += 1
+        elif status == "BACKEND_UNREACHABLE":
+            summary["unreachable"] += 1
+        else:
+            summary["failed"] += 1
+
+        elapsed = float(rec.get("elapsed_s", 0.0) or 0.0)
+        summary["elapsed_s"] = round(summary["elapsed_s"] + elapsed, 2)
+
+        tok = rec.get("tokens") if isinstance(rec.get("tokens"), dict) else {}
+        t_in = int(tok.get("input", 0) or 0)
+        t_out = int(tok.get("output", 0) or 0)
+        t_cache = int(tok.get("cache_read", 0) or 0)
+        summary["tokens"]["input"] += t_in
+        summary["tokens"]["output"] += t_out
+        summary["tokens"]["cache_read"] += t_cache
+
+        cost = float(rec.get("cost", 0.0) or 0.0)
+        summary["cost"] = round(summary["cost"] + cost, 6)
+
+        model = str(rec.get("model") or "(default)")
+        m_entry = summary["by_model"].setdefault(
+            model, {"calls": 0, "input": 0, "output": 0, "cache_read": 0, "cost": 0.0}
+        )
+        m_entry["calls"] += 1
+        m_entry["input"] += t_in
+        m_entry["output"] += t_out
+        m_entry["cache_read"] += t_cache
+        m_entry["cost"] = round(m_entry["cost"] + cost, 6)
+
+        ws = str(rec.get("workspace") or "(unknown)")
+        w_entry = summary["by_workspace"].setdefault(
+            ws, {"calls": 0, "input": 0, "output": 0, "cache_read": 0}
+        )
+        w_entry["calls"] += 1
+        w_entry["input"] += t_in
+        w_entry["output"] += t_out
+        w_entry["cache_read"] += t_cache
+
+    total_in_scope = summary["tokens"]["input"] + summary["tokens"]["cache_read"]
+    if total_in_scope > 0:
+        summary["tokens"]["cache_hit_pct"] = round(
+            (summary["tokens"]["cache_read"] / total_in_scope) * 100.0, 1
+        )
+    return summary
+
+
+def format_compact_usage_line(label: str, s: dict[str, Any]) -> str:
+    """Format a compact one-line usage summary for opencode_session_status."""
+    tok = s["tokens"]
+    by_role = s["by_role"]
+    return (
+        f"  {label}: {s['calls']} calls "
+        f"(exec={by_role['execute']}, scout={by_role['scout']}, "
+        f"ok={s['ok']}, fail={s['failed']}, unreach={s['unreachable']}), "
+        f"tokens(in={tok['input']}, out={tok['output']}, cache_read={tok['cache_read']}, "
+        f"hit={tok['cache_hit_pct']}%), elapsed={s['elapsed_s']:.1f}s"
+    )
+
+
+def format_stats_report(s: dict[str, Any]) -> str:
+    """Format human-readable CLI --stats output."""
+    days = s["window_days"]
+    title = "all time" if days is None else ("today" if days == 0 else f"last {days} days")
+    tok = s["tokens"]
+    by_role = s["by_role"]
+    lines = [
+        f"local-opencode MCP Usage ({title})",
+        f"Log: {s['usage_path']}",
+        f"Calls: {s['calls']} (execute={by_role['execute']}, scout={by_role['scout']})",
+        f"Outcomes: ok={s['ok']}, failed={s['failed']}, unreachable={s['unreachable']}",
+        f"Elapsed: {s['elapsed_s']:.1f}s",
+        (
+            f"Tokens: in={tok['input']}, out={tok['output']}, "
+            f"cache_read={tok['cache_read']} (cache_hit={tok['cache_hit_pct']}%)"
+        ),
+        f"Cost: ${s['cost']:.4f}",
+    ]
+    if s["by_model"]:
+        lines.append("\nModels:")
+        for model, m in sorted(s["by_model"].items()):
+            lines.append(
+                f"  - {model}: calls={m['calls']}, in={m['input']}, "
+                f"out={m['output']}, cache_read={m['cache_read']}, cost=${m['cost']:.4f}"
+            )
+    if s["by_workspace"]:
+        lines.append("\nWorkspaces:")
+        for ws, w in sorted(s["by_workspace"].items()):
+            lines.append(
+                f"  - {ws}: calls={w['calls']}, in={w['input']}, "
+                f"out={w['output']}, cache_read={w['cache_read']}"
+            )
+    return "\n".join(lines)
+
+
 def open_lock_fd() -> int:
     """Open the flock file descriptor without truncating it."""
     return os.open(str(LOCK_PATH), os.O_CREAT | os.O_RDWR, 0o666)
@@ -377,13 +665,14 @@ def probe_lock_state() -> str:
 
 def parse_opencode_events(
     stdout_text: str,
-) -> tuple[str | None, str, list[str], dict[str, int], dict[str, int]]:
-    """Extract sessionID, assistant text, errors, tool counts, and token totals."""
+) -> tuple[str | None, str, list[str], dict[str, int], dict[str, int], float]:
+    """Extract sessionID, assistant text, errors, tool counts, tokens, and cost."""
     session_id: str | None = None
     text_chunks: list[str] = []
     errors: list[str] = []
     tool_counts: dict[str, int] = {}
     token_totals = {"input": 0, "output": 0, "cache_read": 0}
+    total_cost = 0.0
 
     for raw_line in stdout_text.splitlines():
         line = raw_line.strip()
@@ -420,12 +709,15 @@ def parse_opencode_events(
                 cache = tokens.get("cache")
                 if isinstance(cache, dict):
                     token_totals["cache_read"] += int(cache.get("read", 0) or 0)
+            cost = part.get("cost", event.get("cost", 0.0))
+            if isinstance(cost, (int, float)):
+                total_cost += float(cost)
         elif ev_type == "error":
             err = event.get("error") or part.get("error") or event.get("message")
             if err:
                 errors.append(str(err))
 
-    return session_id, "\n\n".join(text_chunks).strip(), errors, tool_counts, token_totals
+    return session_id, "\n\n".join(text_chunks).strip(), errors, tool_counts, token_totals, total_cost
 
 
 def format_tool_counts(tool_counts: dict[str, int]) -> str:
@@ -453,6 +745,12 @@ def is_stale_session_error(returncode: int, stderr_text: str, stdout_text: str, 
         return False
     markers = ("not found", "unknown", "no such", "does not exist", "invalid session", "missing")
     return any(marker in combined for marker in markers)
+
+
+def is_network_unreachable_error(stderr_text: str, errors: list[str]) -> bool:
+    """Detect whether OpenCode failed because the model backend is unreachable."""
+    combined = "\n".join([stderr_text, *errors]).lower()
+    return any(marker in combined for marker in NETWORK_ERROR_MARKERS)
 
 
 def run_opencode_once(
@@ -584,6 +882,35 @@ def execute_role_task(
         )
 
     workspace_key = resolve_workspace_key(cwd)
+    started = time.monotonic()
+
+    healthy, health_detail = check_backend_health(effective_model)
+    if not healthy:
+        elapsed = round(time.monotonic() - started, 2)
+        append_usage_record(
+            {
+                "ts": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+                "workspace": workspace_key,
+                "role": role,
+                "agent": effective_agent or "default",
+                "model": effective_model or "(opencode default)",
+                "session_id": None,
+                "turn_count": 0,
+                "status": "BACKEND_UNREACHABLE",
+                "exit_code": -2,
+                "elapsed_s": elapsed,
+                "tools": {},
+                "tokens": {"input": 0, "output": 0, "cache_read": 0},
+                "cost": 0.0,
+            }
+        )
+        return make_tool_result(
+            f"BACKEND_UNREACHABLE: {health_detail}\n"
+            "Action: Fall back immediately to native Antigravity tools for this "
+            "task/session without retrying local-opencode.",
+            is_error=True,
+        )
+
     lock_fd = acquire_lock(LOCK_WAIT_TIMEOUT_SEC)
     if lock_fd is None:
         return make_tool_result(
@@ -592,7 +919,6 @@ def execute_role_task(
             is_error=True,
         )
 
-    started = time.monotonic()
     try:
         pre_is_git, pre_git_status, _ = collect_git_summary(cwd) if role == "scout" else (False, "", "")
 
@@ -603,7 +929,11 @@ def execute_role_task(
         cached_sid = None if (not persist_session or reset_session) else existing.get("session_id")
         if not isinstance(cached_sid, str) or not cached_sid:
             cached_sid = None
-        turn_count = 0 if (not persist_session or reset_session or cached_sid is None) else int(existing.get("turn_count", 0) or 0)
+        turn_count = (
+            0
+            if (not persist_session or reset_session or cached_sid is None)
+            else int(existing.get("turn_count", 0) or 0)
+        )
 
         returncode, stdout_text, stderr_text, timed_out = run_opencode_once(
             opencode_bin=opencode_bin,
@@ -614,7 +944,9 @@ def execute_role_task(
             model=effective_model,
             agent=effective_agent,
         )
-        parsed_sid, response_text, errors, tool_counts, token_totals = parse_opencode_events(stdout_text)
+        parsed_sid, response_text, errors, tool_counts, token_totals, total_cost = parse_opencode_events(
+            stdout_text
+        )
         session_recreated = False
 
         if cached_sid and not timed_out and is_stale_session_error(returncode, stderr_text, stdout_text, errors):
@@ -630,7 +962,9 @@ def execute_role_task(
                 model=effective_model,
                 agent=effective_agent,
             )
-            parsed_sid, response_text, errors, tool_counts, token_totals = parse_opencode_events(stdout_text)
+            parsed_sid, response_text, errors, tool_counts, token_totals, total_cost = parse_opencode_events(
+                stdout_text
+            )
 
         final_sid = parsed_sid or cached_sid
         new_turn_count = turn_count
@@ -649,14 +983,48 @@ def execute_role_task(
         truncated_text, log_path = maybe_truncate_response(response_text)
 
         ok = (returncode == 0) and not timed_out
-        status_label = "OK" if ok else ("TIMEOUT" if timed_out else "FAILED")
+        net_unreachable = (not ok) and (not timed_out) and is_network_unreachable_error(stderr_text, errors)
+        if ok:
+            status_label = "OK"
+        elif timed_out:
+            status_label = "TIMEOUT"
+        elif net_unreachable:
+            status_label = "BACKEND_UNREACHABLE"
+        else:
+            status_label = "FAILED"
+
+        append_usage_record(
+            {
+                "ts": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+                "workspace": workspace_key,
+                "role": role,
+                "agent": effective_agent or "default",
+                "model": effective_model or "(opencode default)",
+                "session_id": final_sid,
+                "turn_count": new_turn_count if persist_session else 0,
+                "status": status_label,
+                "exit_code": returncode,
+                "elapsed_s": round(elapsed, 2),
+                "tools": tool_counts,
+                "tokens": token_totals,
+                "cost": round(total_cost, 6),
+            }
+        )
 
         if persist_session:
             session_line = f"Session ({role}): id={final_sid or 'none'}, turn_count={new_turn_count}"
         else:
             session_line = f"Session ({role}): ephemeral (id={final_sid or 'none'}, not cached)"
 
-        lines = [
+        lines: list[str] = []
+        if net_unreachable:
+            lines.extend([
+                "BACKEND_UNREACHABLE: OpenCode could not reach the model backend.",
+                "Action: Fall back immediately to native Antigravity tools for this task/session without retrying local-opencode.",
+                "",
+            ])
+
+        lines.extend([
             f"Status: {status_label} (exit_code={returncode}, elapsed={elapsed:.1f}s)",
             f"Workspace: {workspace_key}",
             f"Role/Agent: {role} ({effective_agent or 'default'})",
@@ -664,7 +1032,7 @@ def execute_role_task(
             session_line,
             f"Tools: {format_tool_counts(tool_counts)}",
             f"Tokens: {format_token_totals(token_totals)}",
-        ]
+        ])
         if session_recreated:
             lines.append("Note: Cached session was missing/stale and was recreated.")
         if persist_session and new_turn_count >= 10:
@@ -840,6 +1208,19 @@ def handle_opencode_session_status(args: dict[str, Any]) -> dict[str, Any]:
 
     workspace_key = resolve_workspace_key(cwd)
     lock_state = probe_lock_state()
+    exec_model = resolve_execute_model()
+    scout_model = resolve_scout_model()
+
+    exec_ok, exec_health = check_backend_health(exec_model)
+    if scout_model == exec_model:
+        health_lines = [f"Backend Health: {'' if exec_ok else 'unreachable - '}{exec_health}"]
+    else:
+        scout_ok, scout_health = check_backend_health(scout_model)
+        health_lines = [
+            f"Backend Health (execute): {'' if exec_ok else 'unreachable - '}{exec_health}",
+            f"Backend Health (scout): {'' if scout_ok else 'unreachable - '}{scout_health}",
+        ]
+
     sessions = read_sessions()
     ws_sessions = sessions.get(workspace_key, {})
 
@@ -847,10 +1228,11 @@ def handle_opencode_session_status(args: dict[str, Any]) -> dict[str, Any]:
         f"Workspace: {workspace_key}",
         f"Lock ({LOCK_PATH}): {lock_state}",
         f"OpenCode Binary: {resolve_opencode_bin()}",
-        f"Execute Model: {resolve_execute_model() or '(opencode default)'}",
+        f"Execute Model: {exec_model or '(opencode default)'}",
         f"Execute Agent: {resolve_execute_agent()}",
-        f"Scout Model: {resolve_scout_model() or '(opencode default)'}",
+        f"Scout Model: {scout_model or '(opencode default)'}",
         f"Scout Agent: {resolve_scout_agent('explore')}",
+        *health_lines,
     ]
     if ws_sessions:
         for role in ("execute", "scout"):
@@ -863,6 +1245,14 @@ def handle_opencode_session_status(args: dict[str, Any]) -> dict[str, Any]:
                 )
     else:
         lines.append("Sessions: none (next opencode_execute will start a fresh session)")
+
+    today_stats = summarize_usage(0)
+    week_stats = summarize_usage(7)
+    lines.extend([
+        "Usage (MCP):",
+        format_compact_usage_line("Today", today_stats),
+        format_compact_usage_line("Last 7d", week_stats),
+    ])
 
     return make_tool_result("\n".join(lines))
 
@@ -934,7 +1324,32 @@ def dispatch_request(msg: dict[str, Any]) -> dict[str, Any] | None:
     return make_error(req_id, -32601, f"Method not found: {method}")
 
 
+def run_cli_stats(argv: list[str]) -> int:
+    """Print MCP-only usage statistics from usage.jsonl."""
+    parser = argparse.ArgumentParser(description="local-opencode MCP usage statistics")
+    parser.add_argument("--stats", action="store_true", help="Print MCP usage statistics and exit")
+    parser.add_argument("--days", type=int, default=7, help="Number of days (0=today, default=7)")
+    parser.add_argument("--all", action="store_true", help="Include all recorded history")
+    parser.add_argument("--json", action="store_true", help="Output summary as JSON")
+    args = parser.parse_args(argv)
+
+    if not args.stats:
+        parser.print_help()
+        return 2
+
+    window = None if args.all else args.days
+    summary = summarize_usage(window)
+    if args.json:
+        sys.stdout.write(json.dumps(summary, indent=2) + "\n")
+    else:
+        sys.stdout.write(format_stats_report(summary) + "\n")
+    return 0
+
+
 def main() -> int:
+    if len(sys.argv) > 1:
+        return run_cli_stats(sys.argv[1:])
+
     for raw_line in sys.stdin:
         line = raw_line.strip()
         if not line:

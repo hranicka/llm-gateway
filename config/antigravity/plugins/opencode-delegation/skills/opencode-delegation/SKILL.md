@@ -33,5 +33,6 @@ Use the `local-opencode` MCP server (`opencode_scout`, `opencode_execute`, `open
    - Do codebase scouting (`opencode_scout`) **before** starting an implementation streak so you don't evict the implementer's warm KV cache on a single-slot server.
    - Keep `reset_session: false` (default) across sequential steps of the **same feature** in `opencode_execute`.
    - Call `opencode_reset_session` (or pass `reset_session: true`) when switching to an unrelated feature, after a major rebase/branch switch, or once `turn_count` reaches ~10–12 turns.
-4. **Two-strike escalation**: If the delegated executor fails on the same bug or test failure twice, stop delegating that sub-problem and resolve it directly yourself.
-5. **Mandatory verification**: After `opencode_execute` returns, check the reported `Tools:` summary, inspect `git diff` (for non-trivial changes), and confirm verification passed before reporting completion to the user.
+4. **Offline fallback (`BACKEND_UNREACHABLE`)**: If `opencode_scout` or `opencode_execute` returns `BACKEND_UNREACHABLE`, immediately fall back to native Antigravity tools for the rest of the task/session without retrying `local-opencode`.
+5. **Two-strike escalation**: If the delegated executor fails on the same bug or test failure twice, stop delegating that sub-problem and resolve it directly yourself.
+6. **Mandatory verification**: After `opencode_execute` returns, check the reported `Tools:` summary, inspect `git diff` (for non-trivial changes), and confirm verification passed before reporting completion to the user.

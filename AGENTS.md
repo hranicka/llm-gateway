@@ -29,8 +29,8 @@ scripts/client/install-pi.sh — Pi agent install + sync of config/pi/agent (mod
 scripts/client/install-dsh.sh, scripts/client/dsh — dsh launcher (symlinked into ~/.local/bin; `dsh update` mirrors the profile patch into config/dsh)
 scripts/client/install-omp.sh, scripts/client/install-opencode.sh — sync config/omp (models.yml copied, profile config.yml merged) and config/opencode into ~/.omp and ~/.config/opencode
 scripts/client/install-claude.sh — syncs config/claude (CLAUDE.md, agents, model settings) into ~/.claude; never touches credentials
-scripts/client/install-antigravity.sh — installs config/antigravity/mcp/server.py into ~/.local/lib/ag-opencode-mcp/, syncs skill & routing rule into ~/.gemini/config/, and merges local-opencode into ~/.gemini/config/mcp_config.json
-config/antigravity/   — Antigravity local-opencode stdio MCP server, opencode-delegation skill, and always_on routing rule
+scripts/client/install-antigravity.sh — installs config/antigravity/plugins/opencode-delegation into ~/.gemini/config/plugins/opencode-delegation/ and migrates any older loose global install
+config/antigravity/   — Antigravity opencode-delegation plugin (stdio MCP server with healthcheck & usage log, skill, and always-on rule)
 config/pi/agent/      — Pi config: models.json, settings.json, subagent-roles.json, extensions/ (subagent, memory, restore, vision), agents/, prompts/
 scripts/server/update.sh     — re-runs installed backends' installers in "latest" mode (llama, strata, sdcpp, comfyui, openwebui)
 scripts/server/cleanup.sh    — dry-run/--apply removal of model downloads the config and ComfyUI workflows no longer reference

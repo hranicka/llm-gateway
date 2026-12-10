@@ -1,0 +1,11 @@
+{
+  "name": "opencode-delegation",
+  "displayName": "OpenCode Delegation",
+  "description": "Delegates read-only codebase scouting and bounded coding or test-fix loops to a configured OpenCode worker via a serialized single-slot stdio MCP bridge.",
+  "version": "2.1.0",
+  "suggestedPrompts": [
+    "Check opencode_session_status on this workspace",
+    "Use opencode_scout to map the architecture of this repository",
+    "Reset the cached OpenCode session for this workspace"
+  ]
+}
