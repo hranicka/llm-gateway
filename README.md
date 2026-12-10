@@ -125,9 +125,14 @@ All harness configs live in this repo, each with a small sync script in `scripts
 | Pi | [`config/pi/agent`](config/pi/agent) | `install-pi.sh` (also installs Pi) | `~/.pi/agent` (`settings.json` merged) |
 | Oh My Pi | [`config/omp`](config/omp) | `install-omp.sh` | `~/.omp` (`models.yml` copied, profile `config.yml` merged; the per-project overlay under `profiles/*/project/` is copied by hand to `<project>/.omp/config.yml`) |
 | OpenCode | [`config/opencode`](config/opencode) | `install-opencode.sh` | `~/.config/opencode/opencode.json` and `plugins/` (merged/synced so live-only providers, agents, credentials, and plugins survive) |
+| Antigravity | [`config/antigravity`](config/antigravity) | `install-antigravity.sh` | `~/.local/lib/ag-opencode-mcp/server.py`, `~/.gemini/config/{skills,rules}/`, and `"local-opencode"` merged into `~/.gemini/config/mcp_config.json` |
 | dsh | [`config/dsh`](config/dsh) | `install-dsh.sh` | `~/.dsh/profiles/web` (seeded only; the live patch is the source of truth, `dsh update` mirrors it back) |
 
 The scripts sync configuration only; installing the tools themselves is up to you (except Pi).
+
+### Antigravity (`local-opencode` MCP Bridge)
+
+[`config/antigravity`](config/antigravity) provides a zero-dependency Python 3 stdio MCP server ([`server.py`](config/antigravity/mcp/server.py)), the [`opencode-delegation`](config/antigravity/skills/opencode-delegation/SKILL.md) skill, and the [`opencode-delegation.md`](config/antigravity/rules/opencode-delegation.md) `always_on` rule so Antigravity delegates read-only scouting (`opencode_scout`) and bounded coding/test-fix loops (`opencode_execute`) sequentially via `opencode run --standalone`. It enforces a single-slot `flock` mutex (`/tmp/ag-opencode-local.lock`), tracks per-workspace sessions (`opencode_reset_session`, `opencode_session_status`) in `~/.cache/ag-opencode-mcp/sessions.json`, and selects the model/agents via environment variables in `mcp_config.json` (`OPENCODE_MODEL`, optional `OPENCODE_SCOUT_MODEL`, `OPENCODE_EXECUTE_AGENT`, `OPENCODE_SCOUT_AGENT`) without modifying `opencode.json`. [`scripts/client/install-antigravity.sh`](scripts/client/install-antigravity.sh) installs the server and merges `"local-opencode"` into `~/.gemini/config/mcp_config.json` while backing up and preserving existing MCP servers.
 
 ### Pi
 
