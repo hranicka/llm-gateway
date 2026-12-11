@@ -279,26 +279,25 @@ It installs Strata Terminal, pre-seeds shared HuggingFace cache blobs (if presen
 
 #### Measured benchmarks on `gem12` (RTX 5060 Ti 16 GB eGPU + 32 GB RAM)
 
-Measured with Strata `0.2.28` (engine `0.1.75.1` CUDA 13), `--kv int8`, `262,144` context, CPU `strata-vision`, `--spec 3 --spec-min-p 0.5`:
+Measured with Strata `0.2.28`–`0.2.29` (Control `0.1.78`, engine `0.1.77` CUDA 13; `UD-IQ4_XS` baseline & `UD-Q4_K_XL` from `0.1.75.1`), `--kv int8`, `262,144` context, CPU `strata-vision`, `1207` `q4_0` MTP (`--mtp-hnorm stream --mtp-q4 all --mtp-draft-vocab draft_vocab_latin.bin`, `--spec 3 --spec-min-p 0.5`), `4096/512` conversation cache:
 
-| Metric / Workload | `UD-IQ4_XS` baseline (`1204` Q8 MTP, default flags, `3072/1536` cache) | **`UD-IQ4_XS` (current)** (`1207` `q4_0` MTP + `--mtp-hnorm stream --mtp-q4 all --mtp-draft-vocab draft_vocab_latin.bin`, `4096/512` cache) | `UD-Q4_K_XL` (`1207` `q4_0` MTP + same lossless flags) |
-|---|---|---|---|
-| **BF16 Parity (Strata probe)** | `97.05%` top-1 · `KL 0.0207` | `97.05%` top-1 · `KL 0.0207` | `97.69%` top-1 · `KL 0.0153` |
-| **Experts in RAM / GPU Cache** | `16.25 GiB` / `6,529` (`10.36 GiB`) | **`16.25 GiB` / `6,691` (`10.62 GiB`)** | `19.92 GiB` / `5,304` (`10.32 GiB`) |
-| **Cold startup load** | ~11 s | **~11 s** | ~146 s |
-| **`prose`** (pp / tg) | `97.1` / `140.6 t/s` | **`112.9` / `148.3 t/s`** | `81.8` / `128.7 t/s` |
-| **`code_edit`** (pp / tg) | `1,910.9` / `287.5 t/s` | **`2,047.4` / `304.0 t/s`** | `1,386.8` / `256.0 t/s` |
-| **`thinking`** (`high`, 2K tok) | `148.7` / `155.4 t/s` | **`149.3` / `155.5 t/s`** *(166.5 t/s isolated)* | `66.2` / `133.5 t/s` |
-| **`ctx_100k`** (`100.5K`, pp / tg) | `2,383.0` / `122.2 t/s` | **`2,439.6` / `136.3 t/s`** *(140.1 t/s isolated)* | `1,794.5` / `118.7 t/s` |
-| **`ctx_200k`** (`200.8K`, pp / tg) | `2,170.4` / `115.6 t/s` | **`2,209.9` / `122.8 t/s`** | `1,672.4` / `113.1 t/s` |
-| **`ctx_245k` cold** (`245.0K`, pp / tg) | *(not measured)* | **`2,140.2` (`114.6 s`) / `129.1 t/s`** | `1,641.8` (`149.4 s`) / `117.9 t/s` |
-| **`vision_smoke`** | `137.8 t/s` (`1.07 s`) | **`168.3 t/s`** | `104.7 t/s` (`1.71 s`) |
-| **Agent/context switch @ 100K** | Parked in `~357 ms` (`101K`) | **Parked in RAM/SSD (`~0.36 s`)** | Failed to park even at `min-free 0` (`55.8 s` cold re-read) |
-| **Agent/context switch @ 185K–200K** | Parked in `1,204 ms` (`201K`) | **Parked in RAM/SSD (`1.2 s`)** | Failed to park (`109.3 s` cold re-read at 185K) |
-| **Agent/context switch @ 245K** *(subagent → resume)* | Skipped (`3,464 MiB > 3,072` budget → `114.4 s` re-read) | **Parked `245,466` tok in `1.37 s` → restored `245,035` tok in `193.5 ms` → `1.14 s` TTFT (`3.04 s` wall, `130.3 t/s`, `0.0 MiB` swap)** | Failed to park (`149.5 s` TTFT, `0` cached cold re-read) |
-| **6-task executable coding A/B** | — | **`4/6` tasks (`12/14` checks) @ `176–188 t/s`** | `2/6` tasks (`9/14` checks) @ `149–167 t/s` |
+| Metric / Workload | **`UD-IQ4_XS` (recommended)** *(0.1.75.1 / 0.1.77 MTP)* | `UD-IQ4_NL` *(0.1.77 MTP, manual prep)* | `Strata Balanced` *(0.1.77 `.strata`, `strata-q4-lite`)* | `UD-Q4_K_XL` *(0.1.75.1 MTP)* |
+|---|---|---|---|---|
+| **Trunk / Total download** | **`20.52 GB` / `32.04 GB`** | `21.58 GB` / `33.10 GB` | `22.64 GB` / `34.16 GB` | `24.72 GB` / `36.24 GB` |
+| **BF16 Parity / KLD** | Strata `97.05%` (`KL 0.0207`) · Unsloth `91.83%` (`KLD 0.0532`, BFCL `0.868`) | Unsloth **`92.34%` (`KLD 0.0474`, BFCL `0.885`)** | Strata `96.79%` (`KL 0.0266`) | Strata `97.69%` (`KL 0.0153`) · Unsloth `93.20%` (`KLD 0.0375`, BFCL `0.863`) |
+| **VRAM Experts / Host RAM** | **`6,684–6,691 / 10,240`** (`~3.54 GiB` RAM avail) | `6,212 / 10,240` (`2.77 GiB` RAM avail) | `5,421 / 10,240` (`16.55 GiB` RAM avail, PCIe miss) | `5,304 / 10,240` (`19.92 GiB` arena) |
+| **Vision (CPU)** | **Yes** (`168.3 t/s`) | **Yes** (`mmproj-BF16.gguf`) | **No** (`images: false` on `strata-q4-lite`) | **Yes** (`104.7 t/s`) |
+| **Prose (`off`, pp / tg)** | **`239.7` / `153.0 t/s`** *(0.1.75.1: `112.9`/`148.3`)* | `220.1` / `134.7 t/s` | `116.9` / `13.5 t/s` | `81.8` / `128.7 t/s` |
+| **Code edit (`~4K`, `off`)** | **`2,496.2` / `165.2 t/s`** *(copy-heavy: `304.0 t/s`)* | `2,188.8` / `156.3 t/s` | `183.9` / `14.5 t/s` | `1,386.8` / `256.0 t/s` *(copy-heavy)* |
+| **Thinking (`high`, coding)** | **`208.7` / `150.4 t/s`** *(0.1.75.1: `155.5–166.5`)* | `278.0` / `145.6 t/s` | `20.9` / `14.7 t/s` | `66.2` / `133.5 t/s` |
+| **Long ctx (`95K–100K`, `high`)** | **`2,393.4` (`39.6 s`) / `134.2 t/s`** *(0.1.75.1: `2,439.6`/`136.3`)* | — | — | `1,794.5` / `118.7 t/s` |
+| **200K Cold (`high`, pp / tg)** | **`2,209.9` / `122.8 t/s`** *(245K: `2,140.2` / `129.1 t/s`)* | **`2,043.3` (`97.6 s`) / `106.8 t/s`** *(needle OK)* | `215.4` (`925.9 s`) / `11.4 t/s` *(needle OK)* | `1,672.4` / `113.1 t/s` |
+| **200K → Subagent → Resume 200K** | **Parked in `1.20 s` (`245K`: `1.37 s` park → `193.5 ms` restore → `1.14 s` TTFT, `130.3 t/s`, `0 MiB` swap)** | **PASS — Parked `199.5K` in `1.40 s` → restored in `308 ms` → `861 ms` TTFT (`99.98%` hit, `147.6 t/s`, `691 MiB` swap)** | **FAIL — `0%` hit (`conversation_cache` unsupported → `914.3 s` cold re-read, `10.5 t/s`)** | **FAIL — failed to park (`109.3–149.5 s` cold re-read)** |
 
-`UD-IQ4_XS` is selected for 32 GB hosts: it provides faster prefill and decode, `6,691` VRAM-resident experts (`q4_0` MTP frees ~400 MB VRAM over Q8), and instant subagent context parking up to `245K` tokens (`0 MiB` swap), whereas `UD-Q4_K_XL` leaves too little free host RAM to admit 100K–245K snapshots and falls back to 56–150 s cold re-reads on every subagent switch.
+- **Why `UD-IQ4_XS` stays the default on 32 GB hosts:** Best balance of speed, `6,684+` VRAM-resident experts, native Strata catalog support, and `~3.54 GiB` RAM headroom so even `245K` subagent parking completes with `0 MiB` swap.
+- **`UD-IQ4_NL` is the viable higher-quality option** (Unsloth KLD `0.0474` vs `0.0532`, BFCL tool calling `0.885` vs `0.868`) if you accept `-3%` to `-13%` decode speed, `~0.8 GiB` tighter RAM (`691 MiB` swap during 200K park), and manual prep (`tools/qwen4_split_gguf.py` + `tools/iq_pack.py --compat-bf16` with `model_name: "qwen4-35b-a3b-ud-iq4_xs"` so `serve/qwen4_kind.py` retains `--mtp`).
+- **Why `Strata Balanced` (`.strata` on `strata-q4-lite`) fails on 16 GB eGPU:** `strata-q4-lite` streams missed experts over OCuLink PCIe (`~10×` slower: `11–15 t/s` decode, `~15 min` 200K prefill), lacks cross-conversation parking (`0%` hit on 200K context switch), lacks vision (`images: false`), and scores slightly *lower* than `UD-IQ4_XS` on Strata's own BF16 probe (`96.79%` vs `97.05%`).
+- **DFlash2 vs MTP on `0.1.77` (`UD-IQ4_XS`, 16 GB VRAM):** Testing `RadixArk/Qwen4-35B-A3B-Dflash2` (`Q4_0` + `Q4_0-selector`, `--spec 6`) freed `+108` expert slots (`6,792`) and raised draft acceptance (`76–86%` vs `64–74%`), but Strata's auto `--draft-conf 0.8` gate on 16 GB cards proposed fewer drafts per token and decoded **2%–18% slower** across all 4 workloads (`123.4` vs `150.4 t/s` on Thinking `high`; `111.8` vs `134.2 t/s` at 95K) — keep **`drafting: "mtp"`**.
 
 ### Installation notes for vLLM
 
