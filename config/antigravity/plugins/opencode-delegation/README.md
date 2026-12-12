@@ -1,6 +1,6 @@
 # OpenCode Delegation Plugin
 
-Bundles the `local-opencode` stdio MCP server, the `opencode-delegation` skill, and an always-on routing rule into a single toggleable Antigravity plugin.
+Bundles the `local-opencode` stdio MCP server, the `opencode-delegation` skill, and an always-on routing rule into a single toggleable Antigravity plugin. When the plugin is enabled, Antigravity automatically spawns the stdio MCP server whenever Antigravity starts (no separate daemon or systemd service is needed).
 
 ## Exposed MCP Tools
 

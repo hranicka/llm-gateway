@@ -53,9 +53,11 @@ TOOLS = [
     {
         "name": "opencode_execute",
         "description": (
-            "Delegate a bounded coding, refactoring, boilerplate, or "
+            "Delegate a simpler, well-specified coding, refactoring, boilerplate, or "
             "edit->build/lint/test->fix task to the OpenCode implementer agent. "
-            "NEVER invoke in parallel—run one task at a time and wait for completion."
+            "Use ONLY with comprehensive, detailed, self-contained instructions "
+            "(exact file paths, interfaces, constraints, edge cases, and verification "
+            "commands). NEVER invoke in parallel—run one task at a time and wait."
         ),
         "inputSchema": {
             "type": "object",
@@ -108,10 +110,11 @@ TOOLS = [
     {
         "name": "opencode_scout",
         "description": (
-            "Delegate read-only codebase exploration, multi-file searching, "
-            "architecture tracing, or read-only code review to the OpenCode "
-            "scout/explorer agent. Ephemeral by default so it never pollutes the "
-            "implementer's session. NEVER invoke in parallel on a single-slot backend."
+            "Delegated read-only scout/explorer subagent (preferred over built-in "
+            "research for multi-file codebase exploration, searching, architecture "
+            "tracing, or read-only review). Ephemeral by default so it never "
+            "pollutes the implementer's session. NEVER invoke in parallel on a "
+            "single-slot backend."
         ),
         "inputSchema": {
             "type": "object",

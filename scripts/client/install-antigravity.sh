@@ -16,12 +16,13 @@
 # Re-running is safe.
 #
 # Optional environment overrides:
+#   PYTHON_BIN              Path to python3 binary (default: detected via PATH)
 #   OPENCODE_BIN            Path to opencode binary (default: detected via PATH or ~/.opencode/bin/opencode)
-#   OPENCODE_MODEL          Default model for opencode_execute/opencode_scout (default: opencode-go/deepseek-v4.1-flash)
-#   OPENCODE_SCOUT_MODEL    Optional dedicated model override for opencode_scout
+#   OPENCODE_MODEL          Default model for opencode_execute/opencode_scout (default: network-gem12/qwen-4-35b-a3b#high)
+#   OPENCODE_SCOUT_MODEL    Dedicated model override for opencode_scout (default: network-gem12/qwen-4-35b-a3b#off)
 #   OPENCODE_EXECUTE_AGENT  Optional OpenCode agent override for opencode_execute (default: build)
 #   OPENCODE_SCOUT_AGENT    Optional OpenCode agent override for opencode_scout mode='explore' (default: explore)
-#   OPENCODE_HEALTH_URL     Optional HTTP health URL checked before running OpenCode
+#   OPENCODE_HEALTH_URL     HTTP health URL checked before running OpenCode (default: http://192.168.50.103:1234/health; set "" to disable)
 
 set -euo pipefail
 
@@ -30,7 +31,11 @@ if [ "$(id -u)" -eq 0 ]; then
 	exit 1
 fi
 
-command -v python3 >/dev/null 2>&1 || { echo "ERROR: python3 is required."; exit 1; }
+RESOLVED_PYTHON="${PYTHON_BIN:-$(command -v python3 2>/dev/null || true)}"
+if [ -z "$RESOLVED_PYTHON" ] || [ ! -x "$RESOLVED_PYTHON" ]; then
+	echo "ERROR: python3 is required."
+	exit 1
+fi
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SRC_PLUGIN="${SCRIPT_DIR}/../../config/antigravity/plugins/opencode-delegation"
@@ -48,11 +53,11 @@ if [ ! -x "$RESOLVED_OPENCODE" ]; then
 	echo "ERROR: opencode binary not found or not executable at: $RESOLVED_OPENCODE"
 	exit 1
 fi
-RESOLVED_MODEL="${OPENCODE_MODEL:-opencode-go/deepseek-v4.1-flash}"
-RESOLVED_SCOUT_MODEL="${OPENCODE_SCOUT_MODEL:-}"
+RESOLVED_MODEL="${OPENCODE_MODEL-network-gem12/qwen-4-35b-a3b#high}"
+RESOLVED_SCOUT_MODEL="${OPENCODE_SCOUT_MODEL-network-gem12/qwen-4-35b-a3b#off}"
 RESOLVED_EXECUTE_AGENT="${OPENCODE_EXECUTE_AGENT:-}"
 RESOLVED_SCOUT_AGENT="${OPENCODE_SCOUT_AGENT:-}"
-RESOLVED_HEALTH_URL="${OPENCODE_HEALTH_URL:-}"
+RESOLVED_HEALTH_URL="${OPENCODE_HEALTH_URL-http://192.168.50.103:1234/health}"
 
 sync_file() {
 	local src="$1"
@@ -147,19 +152,20 @@ sync_file "$SRC_PLUGIN/rules/AGENTS.md" "$PLUGIN_DEST/rules/AGENTS.md" 644
 TMP_PLUGIN_MCP="$(mktemp "${PLUGIN_MCP_CONFIG}.tmp.XXXXXX")"
 trap 'rm -f "$TMP_PLUGIN_MCP"' EXIT
 
-python3 - "$TMP_PLUGIN_MCP" "$SERVER_DEST" "$RESOLVED_OPENCODE" "$RESOLVED_MODEL" "$RESOLVED_SCOUT_MODEL" "$RESOLVED_EXECUTE_AGENT" "$RESOLVED_SCOUT_AGENT" "$RESOLVED_HEALTH_URL" <<'PY'
+"$RESOLVED_PYTHON" - "$TMP_PLUGIN_MCP" "$RESOLVED_PYTHON" "$SERVER_DEST" "$RESOLVED_OPENCODE" "$RESOLVED_MODEL" "$RESOLVED_SCOUT_MODEL" "$RESOLVED_EXECUTE_AGENT" "$RESOLVED_SCOUT_AGENT" "$RESOLVED_HEALTH_URL" <<'PY'
 import json
 import pathlib
 import sys
 
 dst_path = pathlib.Path(sys.argv[1])
-server_py = sys.argv[2]
-opencode_bin = sys.argv[3]
-opencode_model = sys.argv[4]
-scout_model = sys.argv[5]
-execute_agent = sys.argv[6]
-scout_agent = sys.argv[7]
-health_url = sys.argv[8]
+python_bin = sys.argv[2]
+server_py = sys.argv[3]
+opencode_bin = sys.argv[4]
+opencode_model = sys.argv[5]
+scout_model = sys.argv[6]
+execute_agent = sys.argv[7]
+scout_agent = sys.argv[8]
+health_url = sys.argv[9]
 
 env_map = {
     "OPENCODE_BIN": opencode_bin,
@@ -178,7 +184,7 @@ if health_url:
 data = {
     "mcpServers": {
         "local-opencode": {
-            "command": "python3",
+            "command": python_bin,
             "args": [server_py],
             "env": env_map,
         }
@@ -193,13 +199,17 @@ if [ -f "$PLUGIN_MCP_CONFIG" ] && ! cmp -s "$TMP_PLUGIN_MCP" "$PLUGIN_MCP_CONFIG
 fi
 mv "$TMP_PLUGIN_MCP" "$PLUGIN_MCP_CONFIG"
 chmod 600 "$PLUGIN_MCP_CONFIG"
-python3 -m json.tool "$PLUGIN_MCP_CONFIG" > /dev/null
+"$RESOLVED_PYTHON" -m json.tool "$PLUGIN_MCP_CONFIG" > /dev/null
 
 cleanup_loose_install
 
 echo "Antigravity plugin synced:"
 echo "  Plugin dir : $PLUGIN_DEST"
-echo "  MCP server : $SERVER_DEST"
-echo "  MCP config : $PLUGIN_MCP_CONFIG (OPENCODE_BIN=$RESOLVED_OPENCODE, OPENCODE_MODEL=$RESOLVED_MODEL)"
+echo "  MCP server : $SERVER_DEST (python: $RESOLVED_PYTHON)"
+echo "  MCP config : $PLUGIN_MCP_CONFIG"
+echo "    OPENCODE_BIN=$RESOLVED_OPENCODE"
+echo "    OPENCODE_MODEL=$RESOLVED_MODEL"
+echo "    OPENCODE_SCOUT_MODEL=${RESOLVED_SCOUT_MODEL:-<unset>}"
+echo "    OPENCODE_HEALTH_URL=${RESOLVED_HEALTH_URL:-<unset>}"
 echo "  Skill      : $PLUGIN_DEST/skills/opencode-delegation/SKILL.md"
 echo "  Rule       : $PLUGIN_DEST/rules/AGENTS.md"
