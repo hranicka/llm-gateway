@@ -24,24 +24,23 @@ models:
   # eGPU:   16GB NVIDIA RTX 5060 Ti over OCuLink (PCIe direct, high bandwidth).
 
   # MoE (35B A3B + 20.5B n-gram PLE): Unsloth Dynamic UD-IQ4_XS via Strata
-  # (v0.2.28 / engine 0.1.75.1 CUDA 13; prerequisite: ./scripts/server/install-strata.sh).
+  # (v0.2.31 / Control 0.1.80 / engine 0.1.79 CUDA 13; prerequisite: ./scripts/server/install-strata.sh).
   # - Measured on gem12 (262,144 ctx, CPU vision, Dec 7 q4_0 MTP +
   #   --mtp-hnorm stream --mtp-q4 all --mtp-draft-vocab draft_vocab_latin.bin --spec 3):
-  #   - prose decode:   148.3 t/s (112.9 t/s pp)
-  #   - code edit:      2,047.4 t/s pp / 304.0 t/s tg
-  #   - thinking high:  155.5–166.5 t/s tg
-  #   - 100K context:   2,439.6 t/s pp / 136.3 t/s tg
-  #   - 200K context:   2,209.9 t/s pp / 122.8 t/s tg
-  #   - 245K context:   2,140.2 t/s pp / 129.1 t/s tg
-  #   - vision smoke:   168.3 t/s (resident CPU strata-vision)
-  # - Memory budget (~15.6 GiB / 16.3 GiB VRAM, ~26.2 GiB peak of 30.2 GiB RAM):
-  #   --vram-reserve-mib 192 with 453 MiB q4_0 MTP gives 6,691 of 10,240 experts
-  #   in VRAM (10.62 GiB) alongside 32,768 resident int8 KV cells (--kv-resident
-  #   32768; full 262K KV in 2.58 GiB pinned RAM).
+  #   - prose decode:   138.1 t/s (208.5 t/s pp)
+  #   - code ~5.3K:     2,328.4 t/s pp / 162.2 t/s tg
+  #   - thinking high:  170.1 t/s tg
+  #   - 246.6K cold:    2,095.7 t/s pp (117.85 s) / 132.3 t/s tg
+  #   - 246.6K switch:  1,318.5 ms park -> 190.8 ms live restore -> 1.005 s TTFT (99.98% hit, 150.1 t/s tg)
+  # - Remains default over GSQ-RCO-IQ3_S, GSQ-RCO-IQ3_XXS, and UD-Q4_K_M:
+  #   20-task coding/bug-hunt/architecture A/B (high, seed=42) scored 14/20 tasks
+  #   (115/141 checks, 81.6%) in 945.9s vs GSQ-RCO-IQ3_S 12/20 (104/144, 72.2%) in 1,137.7s.
+  # - Memory budget (~15.6 GiB / 16.3 GiB VRAM, 1,260 MiB RAM avail after 246K switch, 0 kB VmSwap):
+  #   --vram-reserve-mib 192 gives 6,684 of 10,240 experts in VRAM (10.61 GiB)
+  #   alongside 32,768 resident int8 KV cells (--kv-resident 32768; full 262K KV in 2.58 GiB pinned RAM).
   #   --conversation-cache-mib 4096 and --conversation-cache-min-free-mib 512
-  #   park sessions up to 245K tokens (1.37 s park / 193.5 ms restore / 1.14 s TTFT,
-  #   0 MiB swap) and spill to NVMe SSD so subagent switches do not trigger cold
-  #   re-reads; PLE stays on NVMe SSD via direct I/O; STRATA_ADAPT_OVERLAP=1
+  #   park sessions up to 246K tokens in RAM + NVMe SSD spill so subagent turns
+  #   do not trigger cold re-reads; PLE stays on NVMe SSD via direct I/O; STRATA_ADAPT_OVERLAP=1
   #   overlaps cache uploads.
   # - Vision: CPU strata-vision (mmproj-BF16.gguf, ~916 MB RSS, 0 VRAM).
   #   (.strata packs do not support vision on Linux CUDA yet, so GGUF is used.)
@@ -50,8 +49,10 @@ models:
   #   qwen-4-35b-a3b in the Strata JSON.
   qwen-4-35b-a3b:
     command: |
-      cd "$HOME/.local/share/strata/terminal/current" &&
-      exec "$HOME/.local/share/strata/terminal/current/python/bin/python3"
+      CTRL="$(python3 -c 'import json,os; p=os.path.expanduser("~/.local/share/strata/components/control/active.json"); print(os.path.expanduser("~/.local/share/strata/components/control/"+json.load(open(p))["folder"]))' 2>/dev/null || true)";
+      [ -d "$CTRL" ] || CTRL="$HOME/.local/share/strata/terminal/current";
+      cd "$CTRL" &&
+      exec "$CTRL/python/bin/python3"
       serve/server.py --engine strata
       --config "$HOME/.config/llm-gateway/strata-qwen-4-35b-a3b.json"
       --host 127.0.0.1 --port 1235 --no-api-key

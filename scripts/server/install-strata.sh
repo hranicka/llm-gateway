@@ -39,6 +39,7 @@ STRATA_UPDATE="${STRATA_UPDATE:-0}"
 
 STRATA_BIN="${HOME}/.local/bin/strata"
 STRATA_CUR="${HOME}/.local/share/strata/terminal/current"
+ACTIVE_CTRL_JSON="${HOME}/.local/share/strata/components/control/active.json"
 STRATA_DATA="${STRATA_DATA_DIR:-${XDG_DATA_HOME:-${HOME}/.local/share}/strata/Strata-data}"
 STRATA_STATE="${XDG_STATE_HOME:-${HOME}/.local/state}/strata/launch"
 GATEWAY_CFG_DIR="${HOME}/.config/llm-gateway"
@@ -58,6 +59,15 @@ elif [ "$STRATA_UPDATE" = "1" ]; then
 	"$STRATA_BIN" update
 else
 	echo "[1/4] Strata found: $("$STRATA_BIN" --version)"
+fi
+
+# Resolve active Control after install/update (falls back to terminal/current)
+STRATA_CTRL="$STRATA_CUR"
+if [ -f "$ACTIVE_CTRL_JSON" ] && command -v python3 >/dev/null 2>&1; then
+	CTRL_REL="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["folder"])' "$ACTIVE_CTRL_JSON" 2>/dev/null || true)"
+	if [ -n "$CTRL_REL" ] && [ -d "${HOME}/.local/share/strata/components/control/${CTRL_REL}" ]; then
+		STRATA_CTRL="${HOME}/.local/share/strata/components/control/${CTRL_REL}"
+	fi
 fi
 
 # 2. Pre-seed shared byte-identical files from HF hub cache (zero extra disk)
@@ -97,9 +107,9 @@ fi
 
 # 3. Download/prepare engine, model, pack, and MTP sidecar without starting a server
 # (uses Runner.run(start=False) so install/update succeeds even if llm-gateway holds the GPU/port)
-echo "[3/4] Preparing Strata ${STRATA_MODEL} (ctx=${STRATA_CONTEXT}, kv=${STRATA_KV}, vision=cpu, mtp=on)..."
-"${STRATA_CUR}/python/bin/python3" - \
-	"$STRATA_CUR" "$STRATA_MODEL" "$STRATA_CONTEXT" "$STRATA_KV" \
+echo "[3/4] Preparing Strata ${STRATA_MODEL} (ctrl=${STRATA_CTRL}, ctx=${STRATA_CONTEXT}, kv=${STRATA_KV}, vision=cpu, mtp=on)..."
+"${STRATA_CTRL}/python/bin/python3" - \
+	"$STRATA_CTRL" "$STRATA_MODEL" "$STRATA_CONTEXT" "$STRATA_KV" \
 	"$STRATA_VRAM_RESERVE_MIB" "$STRATA_KV_RESIDENT" "$STRATA_PREFILL" \
 	"$STRATA_CONV_CACHE_MIB" "$STRATA_CONV_MIN_FREE_MIB" "$STRATA_PORT" <<'PY'
 import sys
@@ -139,16 +149,16 @@ sys.argv = [
 raise SystemExit(cli_main())
 PY
 
-# 4. Export gateway-managed run config with alias and stable current/ cwd
+# 4. Export gateway-managed run config with alias and active Control cwd
 echo "[4/4] Writing gateway Strata config: ${OUT_JSON}..."
 mkdir -p "$GATEWAY_CFG_DIR"
-"${STRATA_CUR}/python/bin/python3" - "$STRATA_STATE" "$STRATA_MODEL" "$STRATA_CONTEXT" "$STRATA_ALIAS" "$STRATA_PORT" "$STRATA_CUR" "$OUT_JSON" "$STRATA_MTP_HNORM" "$STRATA_MTP_Q4" "$STRATA_MTP_DRAFT_VOCAB" <<'PY'
+"${STRATA_CTRL}/python/bin/python3" - "$STRATA_STATE" "$STRATA_MODEL" "$STRATA_CONTEXT" "$STRATA_ALIAS" "$STRATA_PORT" "$STRATA_CTRL" "$STRATA_CUR" "$OUT_JSON" "$STRATA_MTP_HNORM" "$STRATA_MTP_Q4" "$STRATA_MTP_DRAFT_VOCAB" <<'PY'
 import glob
 import json
 import os
 import sys
 
-state_dir, model, ctx, alias, port, cur_dir, out_path, mtp_hnorm, mtp_q4, mtp_vocab = sys.argv[1:11]
+state_dir, model, ctx, alias, port, ctrl_dir, cur_dir, out_path, mtp_hnorm, mtp_q4, mtp_vocab = sys.argv[1:12]
 candidates = [
     p for p in glob.glob(os.path.join(state_dir, f"{model.lower()}-*.json"))
     if not p.endswith(".choices.json")
@@ -184,21 +194,28 @@ def set_flag(arg_list, flag, value):
 
 vocab_path = ""
 if mtp_vocab:
-    vocab_path = mtp_vocab if os.path.isabs(mtp_vocab) else os.path.join(cur_dir, "data", mtp_vocab)
+    if os.path.isabs(mtp_vocab):
+        vocab_path = mtp_vocab
+    elif os.path.exists(os.path.join(ctrl_dir, "data", mtp_vocab)):
+        vocab_path = os.path.join(ctrl_dir, "data", mtp_vocab)
+    else:
+        vocab_path = os.path.join(cur_dir, "data", mtp_vocab)
 
 chosen["aliases"] = [alias]
-chosen["cwd"] = cur_dir
+chosen["cwd"] = ctrl_dir
 chosen["host"] = "127.0.0.1"
 chosen["port"] = int(port)
 chosen["open_browser"] = False
-# "drafting": "mtp" stops serve/server.py's drafting.apply() from stripping --mtp-* flags.
-chosen["drafting"] = "mtp"
-for key in ("args", "user_args"):
-    lst = list(chosen.get(key) or [])
-    lst = set_flag(lst, "--mtp-hnorm", mtp_hnorm)
-    lst = set_flag(lst, "--mtp-q4", mtp_q4)
-    lst = set_flag(lst, "--mtp-draft-vocab", vocab_path)
-    chosen[key] = lst
+is_gsq = model.lower().startswith(("gsq-rco-", "ukisai-gsq-rco-"))
+if not is_gsq:
+    # "drafting": "mtp" stops serve/server.py's drafting.apply() from stripping --mtp-* flags.
+    chosen["drafting"] = "mtp"
+    for key in ("args", "user_args"):
+        lst = list(chosen.get(key) or [])
+        lst = set_flag(lst, "--mtp-hnorm", mtp_hnorm)
+        lst = set_flag(lst, "--mtp-q4", mtp_q4)
+        lst = set_flag(lst, "--mtp-draft-vocab", vocab_path)
+        chosen[key] = lst
 env = dict(chosen.get("env") or {})
 env["STRATA_ADAPT_OVERLAP"] = "1"
 chosen["env"] = env
