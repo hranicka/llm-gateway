@@ -7,6 +7,8 @@
 #   - image model files in /opt/sdcpp/models and ComfyUI's diffusion_models,
 #     text_encoders and vae dirs whose file name appears neither in the
 #     gateway config nor in a saved ComfyUI workflow
+#   - Basalt packs in ~/basalt/models whose file name is not referenced by the
+#     gateway config or ~/.config/llm-gateway/basalt-*.json
 #   - EXL3 model dirs in /opt/exllamav3/models the config doesn't name
 #   - interrupted downloads (*.part, *.incomplete) and dangling ComfyUI
 #     model symlinks
@@ -46,6 +48,7 @@ done
 [ -f "$CONFIG" ] || { echo "ERROR: config not found: $CONFIG (use --config)"; exit 1; }
 
 SDCPP_MODELS="${SDCPP_MODELS:-/opt/sdcpp/models}"
+BASALT_MODELS="${BASALT_MODELS:-${GATEWAY_HOME}/basalt/models}"
 EXL3_MODELS="${EXL3_MODELS:-/opt/exllamav3/models}"
 COMFY="${COMFY_DIR:-/opt/comfyui/ComfyUI}"
 COMFY_MODEL_DIRS=("${COMFY}/models/diffusion_models" "${COMFY}/models/text_encoders" "${COMFY}/models/vae")
@@ -57,6 +60,9 @@ GATEWAY_HOME="${GATEWAY_HOME:-$(getent passwd "$GATEWAY_USER" | cut -d: -f6)}"
 REFS="$(mktemp)"
 trap 'rm -f "$REFS"' EXIT
 grep -v '^[[:space:]]*#' "$CONFIG" > "$REFS"
+for f in "${GATEWAY_HOME}"/.config/llm-gateway/basalt-*.json; do
+	[ -f "$f" ] && cat "$f" >> "$REFS"
+done
 if [ -d "${COMFY}/user" ]; then
 	find "${COMFY}/user" -name '*.json' -path '*workflows*' -exec cat {} + >> "$REFS" 2>/dev/null || true
 fi
@@ -87,6 +93,14 @@ for dir in "$SDCPP_MODELS" "${COMFY_MODEL_DIRS[@]}"; do
 done
 
 echo
+echo "Unreferenced Basalt packs:"
+if [ -d "$BASALT_MODELS" ]; then
+	while IFS= read -r -d '' f; do
+		grep -qF "$(basename "$f")" "$REFS" || candidate "$f"
+	done < <(find "$BASALT_MODELS" -maxdepth 1 -type f -name '*.basalt' -print0)
+fi
+
+echo
 echo "Unreferenced EXL3 models:"
 if [ -d "$EXL3_MODELS" ]; then
 	while IFS= read -r -d '' d; do
@@ -96,7 +110,7 @@ fi
 
 echo
 echo "Interrupted downloads (*.part, *.incomplete):"
-for dir in "$SDCPP_MODELS" "${COMFY}/models" "$EXL3_MODELS" "${GATEWAY_HOME}/.cache" "${GATEWAY_HOME}/.local/share/strata/Strata-data"; do
+for dir in "$SDCPP_MODELS" "$BASALT_MODELS" "${COMFY}/models" "$EXL3_MODELS" "${GATEWAY_HOME}/.cache"; do
 	[ -d "$dir" ] || continue
 	while IFS= read -r -d '' f; do candidate "$f"; done \
 		< <(find "$dir" -type f \( -name '*.part' -o -name '*.incomplete' -o -name '*.downloadInProgress' \) -print0)

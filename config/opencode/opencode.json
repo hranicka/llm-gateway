@@ -114,7 +114,7 @@
           "attachment": true,
           "modalities": {"input": ["text", "image"], "output": ["text"]},
           "limit": {
-            "context": 245760,
+            "context": 393216,
             "output": 32768
           },
           "options": {

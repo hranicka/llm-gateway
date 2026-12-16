@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Usage: ./scripts/server/update.sh [llama] [strata] [sdcpp] [comfyui] [openwebui]
+# Usage: ./scripts/server/update.sh [llama] [basalt] [sdcpp] [comfyui] [openwebui]
 #
 # Updates the installed backends and apps to their latest upstream versions
 # by re-running their installers in "latest" mode. Without arguments it
@@ -8,7 +8,7 @@
 #
 #   llama      llama.cpp master, rebuilt for the hardware chosen at install
 #              (remembered in ~/.config/llm-gateway/llama-hw-choice)
-#   strata     Strata Terminal + CUDA Qwen4 engine (no sudo required)
+#   basalt     Basalt Blackwell inference engine + Python env (no sudo required)
 #   sdcpp      newest stable-diffusion.cpp release tag (rebuilds only if newer)
 #   comfyui    newest ComfyUI release + ComfyUI-GGUF default branch
 #   openwebui  newest open-webui from PyPI, service restarted
@@ -28,7 +28,7 @@ fi
 installed() {
 	case "$1" in
 		llama) command -v llama-server >/dev/null 2>&1 ;;
-		strata) [ -x "$HOME/.local/bin/strata" ] ;;
+		basalt) [ -x "$HOME/basalt/bin/basalt" ] ;;
 		sdcpp) [ -x /opt/sdcpp/bin/sd-server ] ;;
 		comfyui) [ -d /opt/comfyui/ComfyUI ] ;;
 		openwebui) [ -d /opt/open-webui/venv ] ;;
@@ -44,7 +44,7 @@ update() {
 			fi
 			HW_CHOICE="${HW_CHOICE:-}" "${SCRIPT_DIR}/install-llama.sh"
 			;;
-		strata) STRATA_UPDATE=1 "${SCRIPT_DIR}/install-strata.sh" ;;
+		basalt) BASALT_UPDATE=1 "${SCRIPT_DIR}/install-basalt.sh" ;;
 		sdcpp) sudo env SDCPP_RELEASE=latest "${SCRIPT_DIR}/install-qwen-image-sdcpp.sh" ;;
 		comfyui) sudo env COMFY_REF=latest GGUF_NODE_REF=latest "${SCRIPT_DIR}/install-comfyui.sh" ;;
 		openwebui) sudo env OPEN_WEBUI_VERSION=latest "${SCRIPT_DIR}/install-open-webui.sh" ;;
@@ -54,12 +54,12 @@ update() {
 COMPONENTS=("$@")
 for c in "${COMPONENTS[@]}"; do
 	case "$c" in
-		llama|strata|sdcpp|comfyui|openwebui) ;;
-		*) echo "Unknown component: $c (llama, strata, sdcpp, comfyui, openwebui)"; exit 1 ;;
+		llama|basalt|sdcpp|comfyui|openwebui) ;;
+		*) echo "Unknown component: $c (llama, basalt, sdcpp, comfyui, openwebui)"; exit 1 ;;
 	esac
 done
 if [ ${#COMPONENTS[@]} -eq 0 ]; then
-	for c in llama strata sdcpp comfyui openwebui; do
+	for c in llama basalt sdcpp comfyui openwebui; do
 		installed "$c" && COMPONENTS+=("$c")
 	done
 fi
@@ -67,7 +67,7 @@ fi
 
 NEEDS_SUDO=0
 for c in "${COMPONENTS[@]}"; do
-	[ "$c" != "strata" ] && NEEDS_SUDO=1
+	[ "$c" != "basalt" ] && NEEDS_SUDO=1
 done
 if [ "$NEEDS_SUDO" = 1 ]; then
 	sudo -v || exit 1

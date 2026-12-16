@@ -7,7 +7,7 @@ providers:
       - id: qwen-4-35b-a3b
         name: Qwen 4 35B A3B
         reasoning: true
-        contextWindow: 245760
+        contextWindow: 393216
         maxTokens: 32768
         cost: { input: 0.04, output: 0.5, cacheRead: 0.005, cacheWrite: 0 }
         input: [text, image]
