@@ -42,7 +42,7 @@ tools:
 
 compaction:
   # Summarize only near the window — compaction loses the warm KV prefix.
-  # A percentage follows each model's contextWindow: ~215K on qwen-4-35b-a3b.
+  # A percentage follows each model's contextWindow: ~201K on qwen-4-35b-a3b.
   thresholdPercent: 82
 
 provider:

@@ -2,13 +2,13 @@
 # Usage: ./scripts/server/install-strata.sh
 #
 # Installs Strata Terminal (user-local under ~/.local) and prepares Qwen4-35B-A3B
-# (UD-IQ4_XS by default) with CUDA 13 engine, MTP sidecar, CPU vision tower, and
-# tuned settings for 16 GB VRAM + 32 GB RAM (gem12 + RTX 5060 Ti eGPU), then writes
-# ~/.config/llm-gateway/strata-<alias>.json for llm-gateway to launch serve/server.py.
+# (GSQ-RCO-Q4_K_S at 240K / 245,760 ctx by default) with CUDA 13 engine, MTP, CPU
+# vision tower, and tuned settings for 16 GB VRAM + 32 GB RAM (gem12 + RTX 5060 Ti eGPU),
+# then writes ~/.config/llm-gateway/strata-<alias>.json for llm-gateway to launch serve/server.py.
 #
 # Run as the normal gateway user (never root). Environment overrides:
-#   STRATA_MODEL=ud-iq4_xs   STRATA_CONTEXT=262144   STRATA_KV=int8
-#   STRATA_VRAM_RESERVE_MIB=192  STRATA_KV_RESIDENT=32768  STRATA_PREFILL=4096
+#   STRATA_MODEL=gsq-rco-q4_k_s   STRATA_CONTEXT=245760   STRATA_KV=int8
+#   STRATA_VRAM_RESERVE_MIB=192   STRATA_KV_RESIDENT=24576  STRATA_PREFILL=4096
 #   STRATA_CONV_CACHE_MIB=4096   STRATA_CONV_MIN_FREE_MIB=512
 #   STRATA_MTP_HNORM=stream      STRATA_MTP_Q4=all
 #   STRATA_MTP_DRAFT_VOCAB=draft_vocab_latin.bin
@@ -22,11 +22,11 @@ if [ "$(id -u)" -eq 0 ]; then
 	exit 1
 fi
 
-STRATA_MODEL="${STRATA_MODEL:-ud-iq4_xs}"
-STRATA_CONTEXT="${STRATA_CONTEXT:-262144}"
+STRATA_MODEL="${STRATA_MODEL:-gsq-rco-q4_k_s}"
+STRATA_CONTEXT="${STRATA_CONTEXT:-245760}"
 STRATA_KV="${STRATA_KV:-int8}"
 STRATA_VRAM_RESERVE_MIB="${STRATA_VRAM_RESERVE_MIB:-192}"
-STRATA_KV_RESIDENT="${STRATA_KV_RESIDENT:-32768}"
+STRATA_KV_RESIDENT="${STRATA_KV_RESIDENT:-24576}"
 STRATA_PREFILL="${STRATA_PREFILL:-4096}"
 STRATA_CONV_CACHE_MIB="${STRATA_CONV_CACHE_MIB:-4096}"
 STRATA_CONV_MIN_FREE_MIB="${STRATA_CONV_MIN_FREE_MIB:-512}"

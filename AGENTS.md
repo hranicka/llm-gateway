@@ -20,7 +20,7 @@ config/example.yaml   — example configuration file
 config/systemd.service — systemd service unit file
 compose.yml           — local development with Docker
 Makefile              — build, test, lint targets
-scripts/server/install-strata.sh — Strata Terminal + Qwen4-35B-A3B (UD-IQ4_XS, MTP, CPU vision) installer & gateway config exporter
+scripts/server/install-strata.sh — Strata Terminal + Qwen4-35B-A3B (GSQ-RCO-Q4_K_S, 240K ctx, MTP, CPU vision) installer & gateway config exporter
 scripts/server/install-qwen-image-sdcpp.sh — sd-server + Qwen-Image-2.1 models installer
 scripts/server/install-open-webui.sh — Open WebUI front-end (own systemd service, gateway API client)
 scripts/server/install-comfyui.sh — ComfyUI graph-workflow app (gateway-managed kind: web, symlinked models)

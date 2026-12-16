@@ -23,25 +23,25 @@ models:
   # Machine: gem12 — AMD Ryzen 7 8845HS (8c/16t) + 32GB RAM.
   # eGPU:   16GB NVIDIA RTX 5060 Ti over OCuLink (PCIe direct, high bandwidth).
 
-  # MoE (35B A3B + 20.5B n-gram PLE): Unsloth Dynamic UD-IQ4_XS via Strata
-  # (v0.2.31 / Control 0.1.80 / engine 0.1.79 CUDA 13; prerequisite: ./scripts/server/install-strata.sh).
-  # - Measured on gem12 (262,144 ctx, CPU vision, Dec 7 q4_0 MTP +
-  #   --mtp-hnorm stream --mtp-q4 all --mtp-draft-vocab draft_vocab_latin.bin --spec 3):
-  #   - prose decode:   138.1 t/s (208.5 t/s pp)
-  #   - code ~5.3K:     2,328.4 t/s pp / 162.2 t/s tg
-  #   - thinking high:  170.1 t/s tg
-  #   - 246.6K cold:    2,095.7 t/s pp (117.85 s) / 132.3 t/s tg
-  #   - 246.6K switch:  1,318.5 ms park -> 190.8 ms live restore -> 1.005 s TTFT (99.98% hit, 150.1 t/s tg)
-  # - Remains default over GSQ-RCO-IQ3_S, GSQ-RCO-IQ3_XXS, and UD-Q4_K_M:
-  #   20-task coding/bug-hunt/architecture A/B (high, seed=42) scored 14/20 tasks
-  #   (115/141 checks, 81.6%) in 945.9s vs GSQ-RCO-IQ3_S 12/20 (104/144, 72.2%) in 1,137.7s.
-  # - Memory budget (~15.6 GiB / 16.3 GiB VRAM, 1,260 MiB RAM avail after 246K switch, 0 kB VmSwap):
-  #   --vram-reserve-mib 192 gives 6,684 of 10,240 experts in VRAM (10.61 GiB)
-  #   alongside 32,768 resident int8 KV cells (--kv-resident 32768; full 262K KV in 2.58 GiB pinned RAM).
+  # MoE (35B A3B + 20.5B n-gram PLE): ISTA-DASLab GSQ-RCO-Q4_K_S (4.50 bpw, all 80 attn Q8_0 + Q8_0 PLE)
+  # via Strata v0.2.32 (Control 0.1.82 / engine 0.1.81 CUDA 13; prerequisite: ./scripts/server/install-strata.sh).
+  # - Measured on gem12 (245,760 / 240K ctx, --kv int8, --kv-resident 24576, CPU vision, built-in Dec 7 blk.40 Q4_K MTP):
+  #   - prose decode:   131.9 t/s (219.2 t/s pp)
+  #   - code ~5.3K:     2,302.2 t/s pp / 149.7 t/s tg
+  #   - thinking high:  151.9 t/s tg
+  #   - 231.4K cold:    2,213.7 t/s pp (104.7 s) / 142.2 t/s tg
+  #   - 231.4K switch:  1,233.8 ms park -> 251.6 ms live restore -> 0.649 s TTFT (99.98% hit, 138.2 t/s tg)
+  # - Selected over UD-IQ4_XS (262K): 20-task coding/bug-hunt/architecture A/B (high, seed=42)
+  #   scored 14/20 tasks, 128/145 checks (88.3% — 100% on C1-C4 & A1-A4; first quant to pass T1 -race
+  #   single-flight & C4 UTF-8 SSE) vs UD-IQ4_XS 14/20, 115/141 (81.6%); Strata golden 97.1% / KL 0.021,
+  #   ISTA 100.6% BF16 recovery (64.6 DeepSWE 1.1).
+  # - Memory budget (~15.6 GiB / 16.3 GiB VRAM, 1,360 MiB RAM avail after 231.4K switch, 0 kB VmSwap):
+  #   --vram-reserve-mib 192 gives 6,705 of 10,240 experts in VRAM (10.33 GiB)
+  #   alongside 24,576 resident int8 KV cells (--kv-resident 24576; full 240K KV in 2.42 GiB pinned RAM).
   #   --conversation-cache-mib 4096 and --conversation-cache-min-free-mib 512
-  #   park sessions up to 246K tokens in RAM + NVMe SSD spill so subagent turns
+  #   park sessions up to 231.5K tokens (evictions=0) in RAM + NVMe SSD spill so subagent turns
   #   do not trigger cold re-reads; PLE stays on NVMe SSD via direct I/O; STRATA_ADAPT_OVERLAP=1
-  #   overlaps cache uploads.
+  #   overlaps cache uploads. (256K ctx pushed OS swap +569 MiB during load; 240K keeps 0 MiB boot swap.)
   # - Vision: CPU strata-vision (mmproj-BF16.gguf, ~916 MB RSS, 0 VRAM).
   #   (.strata packs do not support vision on Linux CUDA yet, so GGUF is used.)
   # - API parity: serve/server.py handles /v1/chat/completions, /v1/messages,
