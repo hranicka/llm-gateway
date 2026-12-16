@@ -37,10 +37,9 @@ async function targetsSerialProvider(ctx, event) {
   if (typeof input.agent === "string" && input.agent.length > 0) {
     if (!existing || existing.agent !== input.agent) {
       try {
-        const agents = await ctx.agent.list();
-        const target = Array.isArray(agents)
-          ? agents.find((a) => a.id === input.agent)
-          : undefined;
+        const res = await ctx.agent.list();
+        const agents = Array.isArray(res) ? res : Array.isArray(res?.data) ? res.data : [];
+        const target = agents.find((a) => a.id === input.agent);
         if (target?.model?.providerID) {
           return SERIAL_PROVIDERS.has(target.model.providerID);
         }
