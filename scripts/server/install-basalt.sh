@@ -5,7 +5,7 @@
 # CUDA 13 cuBLAS runtime libraries are present (system or ~/basalt/lib),
 # downloads Qwen4-35B-A3B-NVFP4.basalt (with embedded IQ4_NL PLE, vision tower,
 # and DFlash 2 drafter), and writes ~/.config/llm-gateway/basalt-<alias>.json
-# tuned for 16 GB VRAM + 32 GB RAM (gem12 + RTX 5060 Ti eGPU) at 384K / 393,216 ctx.
+# tuned for 16 GB VRAM + 32 GB RAM (gem12 + RTX 5060 Ti eGPU) at 512K / 524,288 ctx.
 #
 # Run as the normal gateway user (never root). Environment overrides:
 #   BASALT_RELEASE=latest              BASALT_UPDATE=0 (set 1 to update binaries)
@@ -13,7 +13,7 @@
 #   BASALT_DIR=$HOME/basalt            BASALT_MODEL_REPO=jesdga/Qwen4-35B-A3B-Basalt
 #   BASALT_MODEL_FILE=Qwen4-35B-A3B-NVFP4.basalt
 #   BASALT_ALIAS=qwen-4-35b-a3b        BASALT_PORT=1235
-#   BASALT_CONTEXT=393216              BASALT_KV=int8
+#   BASALT_CONTEXT=524288              BASALT_KV=int8
 #   BASALT_KV_RESIDENT=24576           BASALT_PLE_IO=direct
 #   BASALT_VISION=dynamic              BASALT_MAX_RUNNING=1
 #   BASALT_CONV_CACHE_MIB=4096         BASALT_CONV_DISK_MIB=12288
@@ -35,7 +35,7 @@ BASALT_MODEL_REPO="${BASALT_MODEL_REPO:-jesdga/Qwen4-35B-A3B-Basalt}"
 BASALT_MODEL_FILE="${BASALT_MODEL_FILE:-Qwen4-35B-A3B-NVFP4.basalt}"
 BASALT_ALIAS="${BASALT_ALIAS:-qwen-4-35b-a3b}"
 BASALT_PORT="${BASALT_PORT:-1235}"
-BASALT_CONTEXT="${BASALT_CONTEXT:-393216}"
+BASALT_CONTEXT="${BASALT_CONTEXT:-524288}"
 BASALT_KV="${BASALT_KV:-int8}"
 BASALT_KV_RESIDENT="${BASALT_KV_RESIDENT:-24576}"
 BASALT_PLE_IO="${BASALT_PLE_IO:-direct}"

@@ -20,7 +20,7 @@ config/example.yaml   — example configuration file
 config/systemd.service — systemd service unit file
 compose.yml           — local development with Docker
 Makefile              — build, test, lint targets
-scripts/server/install-basalt.sh — Basalt v0.8.0 + Qwen4-35B-A3B-NVFP4 (384K ctx, DFlash 2, GPU dynamic vision) installer & gateway config exporter
+scripts/server/install-basalt.sh — Basalt v0.8.0 + Qwen4-35B-A3B-NVFP4 (512K ctx, DFlash 2, GPU dynamic vision) installer & gateway config exporter
 scripts/server/install-qwen-image-sdcpp.sh — sd-server + Qwen-Image-2.1 models installer
 scripts/server/install-open-webui.sh — Open WebUI front-end (own systemd service, gateway API client)
 scripts/server/install-comfyui.sh — ComfyUI graph-workflow app (gateway-managed kind: web, symlinked models)

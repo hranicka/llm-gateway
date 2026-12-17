@@ -44,7 +44,7 @@
         models:
           - id: qwen-4-35b-a3b
             name: Qwen 4 35B A3B
-            contextWindow: 393216
+            contextWindow: 524288
             maxTokens: 32768
             input: [ text, image ]
             reasoningEfforts:
@@ -76,7 +76,7 @@
 # W = context window, O = the route's maxTokens (output reserve). Stock (ratio
 # 0.8, headroom 65536) compacts at ~33K on a 131K window. Here: ratio 0.9,
 # headroom 4096, O 32768:
-#   393216 (qwen-4-35b-a3b)         -> 353894 (ratio 0.9 binds, below 393216 - 32768 - 4096 = 356352)
+#   524288 (qwen-4-35b-a3b)         -> 471859 (ratio 0.9 binds, below 524288 - 32768 - 4096 = 487424)
 # Each 4096 tokens of maxTokens moves the trigger by 4096; Qwen 4 relies on
 # native reasoning_effort without per-level thinking_budget_tokens caps.
 # Compaction keeps the newest 16% of W - O verbatim (~17K) plus the summary
