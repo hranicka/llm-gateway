@@ -9,6 +9,7 @@
 #
 # Run as the normal gateway user (never root). Environment overrides:
 #   BASALT_RELEASE=latest              BASALT_UPDATE=0 (set 1 to update binaries)
+#   BASALT_FORCE=0                     (set 1 to reinstall even if same tag)
 #   BASALT_DIR=$HOME/basalt            BASALT_MODEL_REPO=jesdga/Qwen4-35B-A3B-Basalt
 #   BASALT_MODEL_FILE=Qwen4-35B-A3B-NVFP4.basalt
 #   BASALT_ALIAS=qwen-4-35b-a3b        BASALT_PORT=1235
@@ -28,6 +29,7 @@ fi
 
 BASALT_RELEASE="${BASALT_RELEASE:-latest}"
 BASALT_UPDATE="${BASALT_UPDATE:-0}"
+BASALT_FORCE="${BASALT_FORCE:-0}"
 BASALT_DIR="${BASALT_DIR:-${HOME}/basalt}"
 BASALT_MODEL_REPO="${BASALT_MODEL_REPO:-jesdga/Qwen4-35B-A3B-Basalt}"
 BASALT_MODEL_FILE="${BASALT_MODEL_FILE:-Qwen4-35B-A3B-NVFP4.basalt}"
@@ -53,29 +55,57 @@ LIB_DIR="${BASALT_DIR}/lib"
 mkdir -p "$BASALT_DIR" "$LIB_DIR" "${BASALT_DIR}/models" "$GATEWAY_CFG_DIR"
 
 # 1. Install or update Basalt binaries & Python .venv
-if [ ! -x "${BASALT_DIR}/bin/basalt" ] || [ "$BASALT_UPDATE" = "1" ]; then
-	echo "[1/4] Fetching Basalt release (${BASALT_RELEASE})..."
-	tmp="$(mktemp -d)"
-	trap 'rm -rf "$tmp"' EXIT
+installed=""
+if [ -x "${BASALT_DIR}/bin/basalt" ]; then
+	installed="$("${BASALT_DIR}/bin/basalt" --version 2>/dev/null | awk 'NF{print $1; exit}' || true)"
+fi
 
+if [ ! -x "${BASALT_DIR}/bin/basalt" ] || [ "$BASALT_UPDATE" = "1" ] || [ "$BASALT_FORCE" = "1" ]; then
+	echo "[1/4] Checking Basalt release (${BASALT_RELEASE})..."
 	api_url="https://api.github.com/repos/jesdga95/basalt/releases/latest"
 	if [ "$BASALT_RELEASE" != "latest" ]; then
 		api_url="https://api.github.com/repos/jesdga95/basalt/releases/tags/${BASALT_RELEASE}"
 	fi
-	asset_url="$(curl -fsSL "$api_url" | python3 -c '
+	read -r tag_name asset_url < <(curl -fsSL "$api_url" | python3 -c '
 import json, sys
-for a in json.load(sys.stdin).get("assets", []):
-    n = a.get("name", "")
-    if n.endswith("-linux-x64.tar.gz"):
-        print(a["browser_download_url"])
-        break
-')"
-	[ -n "$asset_url" ] || { echo "ERROR: no linux-x64 tarball found in Basalt release ${BASALT_RELEASE}"; exit 1; }
-	curl -fL --connect-timeout 15 --max-time 300 "$asset_url" -o "${tmp}/basalt.tar.gz"
-	tar -xzf "${tmp}/basalt.tar.gz" --strip-components=1 -C "$BASALT_DIR"
-	(cd "$BASALT_DIR" && uv sync)
+d = json.load(sys.stdin)
+tag = d.get("tag_name", "")
+url = next((a["browser_download_url"] for a in d.get("assets", []) if a.get("name", "").endswith("-linux-x64.tar.gz")), "")
+print(tag, url)
+')
+	[ -n "$tag_name" ] && [ -n "$asset_url" ] || { echo "ERROR: no linux-x64 tarball found in Basalt release ${BASALT_RELEASE}"; exit 1; }
+
+	if [ -x "${BASALT_DIR}/bin/basalt" ] && [ "$installed" = "$tag_name" ] && [ "$BASALT_FORCE" != "1" ]; then
+		echo "[1/4] Basalt is already up to date (${installed})."
+	else
+		echo " -> Updating Basalt ${installed:-none} -> ${tag_name}..."
+		tmp="$(mktemp -d)"
+		trap 'rm -rf "$tmp"' EXIT
+		curl -fL --connect-timeout 15 --max-time 300 "$asset_url" -o "${tmp}/basalt.tar.gz"
+
+		# Stop any running Basalt server/engine owned by this user before overwriting binaries.
+		mapfile -t bpids < <(ps -u "$(id -u)" -eo pid=,args= | awk -v d="${BASALT_DIR}" '
+			$2 ~ ("^" d "/bin/basalt") || ($2 ~ /python/ && $0 ~ (d "/serve/server\\.py")) { print $1 }
+		')
+		if [ "${#bpids[@]}" -gt 0 ]; then
+			echo " -> Stopping running Basalt process(es) (${bpids[*]})..."
+			kill -TERM "${bpids[@]}" 2>/dev/null || true
+			for _ in $(seq 1 15); do
+				alive=0
+				for pid in "${bpids[@]}"; do
+					kill -0 "$pid" 2>/dev/null && alive=1
+				done
+				[ "$alive" -eq 0 ] && break
+				sleep 1
+			done
+		fi
+
+		tar --unlink-first -xzf "${tmp}/basalt.tar.gz" --strip-components=1 -C "$BASALT_DIR"
+		(cd "$BASALT_DIR" && uv sync)
+		echo " -> Installed Basalt: $("${BASALT_DIR}/bin/basalt" --version)"
+	fi
 else
-	echo "[1/4] Basalt found: $("${BASALT_DIR}/bin/basalt" --version)"
+	echo "[1/4] Basalt found: ${installed}"
 fi
 
 # 2. Ensure CUDA 13 cuBLAS runtime libraries are available (system loader or ~/basalt/lib)
