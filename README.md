@@ -308,26 +308,26 @@ Weights on the gem12 (8845HS + 32 GB RAM + RTX 5060 Ti 16 GB eGPU):
 
 | Component | File | Size |
 |---|---|---|
-| Diffusion model, 40-step base (uncensored fine-tune, GGUF Q6_K) | [`abenzerps/Qwen-Image-2.1-Uncensored-GGUF`](https://huggingface.co/abenzerps/Qwen-Image-2.1-Uncensored-GGUF) | 5.9 GB |
+| Diffusion model, 40-step base (official weights, GGUF Q6_K_XL) | [`unsloth/Qwen-Image-2.1-GGUF`](https://huggingface.co/unsloth/Qwen-Image-2.1-GGUF) | 6.7 GB |
 | Diffusion model, Turbo (official weights, GGUF Q6_K_XL) | [`unsloth/Qwen-Image-2.1-Turbo-GGUF`](https://huggingface.co/unsloth/Qwen-Image-2.1-Turbo-GGUF) | 6.7 GB |
 | Text encoder Qwen3-VL-8B, uncensored fine-tune (Q4_K_M GGUF) | [`HauhauCS/Qwen3VL-8B-Uncensored-HauhauCS-Aggressive`](https://huggingface.co/HauhauCS/Qwen3VL-8B-Uncensored-HauhauCS-Aggressive) | 5.0 GB |
 | Vision projector mmproj (F16, editing) | [`HauhauCS/Qwen3VL-8B-Uncensored-HauhauCS-Aggressive`](https://huggingface.co/HauhauCS/Qwen3VL-8B-Uncensored-HauhauCS-Aggressive) | 1.2 GB |
 | VAE (bf16) | `Comfy-Org/Qwen-Image-2.1` | ~0.4 GB |
-| **Total** | | **~12.5–13.3 GB resident per model, ~19 GB on disk** |
+| **Total** | | **~13.3 GB resident per model, ~20 GB on disk** |
 
-The full stack — diffusion + text encoder + mmproj + VAE — fits in the 16 GB VRAM: 12.5 GB resident with the uncensored 40-step base (UC Q6_K), 13.3 GB with the Turbo, both fully resident. sd.cpp's auto-fit keeps the diffusion weights in VRAM first and moves the text encoder to RAM only when a larger quant, 2048² or many edit references need the space, so no offload flags are set. Image editing with reference images is enabled by default (`--llm_vision`). The bundled gateway entries are the 8-step Turbo (official weights) and the 40-step uncensored base (below); `DOWNLOAD_TURBO=0` / `DOWNLOAD_BASE=0` skip either. For the base model the sd.cpp guide's quality reference is `--cfg-scale 6.0`; `1.0` skips the guidance pass — roughly 2× faster per step, at the cost of prompt adherence and small-text rendering. Its near-lossless alternative in official weights, the INT8 convrot safetensors (6.8 GB, `DOWNLOAD_INT8=1`), runs natively in sd.cpp but not faster than GGUF at 1024² (upstream benchmark in stable-diffusion.cpp PR #1857).
+The full stack — diffusion + text encoder + mmproj + VAE — fits in the 16 GB VRAM: ~13.3 GB resident for both the 40-step base (`Q6_K_XL`) and the Turbo (`Q6_K_XL`). sd.cpp's auto-fit keeps the diffusion weights in VRAM first and moves the text encoder to RAM only when a larger quant, 2048² or many edit references need the space, so no offload flags are set. Image editing with reference images is enabled by default (`--llm_vision`). The bundled gateway entries are the 8-step Turbo and the 40-step base (both official weights); `DOWNLOAD_TURBO=0` / `DOWNLOAD_BASE=0` skip either. For the base model the sd.cpp guide's quality reference is `--cfg-scale 6.0`; `1.0` skips the guidance pass — roughly 2× faster per step, at the cost of prompt adherence and small-text rendering. Its near-lossless alternative in official weights, the INT8 convrot safetensors (6.8 GB, `DOWNLOAD_INT8=1`), runs natively in sd.cpp but not faster than GGUF at 1024² (upstream benchmark in stable-diffusion.cpp PR #1857).
 
 Speed flags in both bundled entries:
 
 - `--sage-attn` — SageAttention2++ (INT8 Q/K, FP8 P·V) in the diffusion transformer; needs the installer's native sm_120 build with CUDA ≥ 12.8. `--fa` keeps flash attention for the text encoder and for attention Sage cannot run. Sage quantizes attention, so compare text rendering against a run without it.
 - `--model-args qwen_image_2_1_prefix_cache_type=f16` — the prefix KV cache computes text and reference-image tokens once per run (upstream: ~15% faster text-to-image, ~1.9× faster edits). With Sage on it would default to FP32 (4 GiB per 1024² reference); f16 halves that.
 
-Other GGUF quants: `DIFFUSION_QUANT`/`TURBO_QUANT` pick the base/Turbo quant — `Q8_0` (7.6 GB — auto-fit then moves the text encoder to RAM) or the Q4 sizes for more headroom. `DIFFUSION_REPO=unsloth/Qwen-Image-2.1-GGUF` (with `DIFFUSION_QUANT=Q6_K_XL`) restores the official base weights, `leejet/Qwen-Image-2.1-GGUF` (Q4_0/Q6_K/Q8_0, underscore naming) other quants of them. The prompt processor swaps via `TE_REPO`/`TE_QUANT` — the mmproj follows the TE repo (`MMPROJ_REPO` overrides): the bundled HauhauCS uncensored fine-tune is a same-size drop-in for the official `Qwen/Qwen3-VL-8B-Instruct-GGUF` encoder, and `TE_REPO=unsloth/Qwen3-VL-8B-Instruct-GGUF TE_QUANT=UD-Q5_K_XL` (5.9 GB dynamic quant) is the fidelity bump at ~14.1 GB resident. A/B against `TE_REPO=Qwen/Qwen3-VL-8B-Instruct-GGUF` if prompt adherence drifts — the uncensored base DiT and the TE are fine-tunes of the weights the official DiTs were trained against.
+Other GGUF quants: `DIFFUSION_QUANT`/`TURBO_QUANT` pick the base/Turbo quant — `Q8_0` (7.6 GB — auto-fit then moves the text encoder to RAM) or the Q4 sizes for more headroom. `DIFFUSION_REPO=leejet/Qwen-Image-2.1-GGUF` (Q4_0/Q6_K/Q8_0, underscore naming) provides alternative GGUF quants of the official base weights. The prompt processor swaps via `TE_REPO`/`TE_QUANT` — the mmproj follows the TE repo (`MMPROJ_REPO` overrides): the bundled HauhauCS uncensored fine-tune is a same-size drop-in for the official `Qwen/Qwen3-VL-8B-Instruct-GGUF` encoder, and `TE_REPO=unsloth/Qwen3-VL-8B-Instruct-GGUF TE_QUANT=UD-Q5_K_XL` (5.9 GB dynamic quant) is the fidelity bump at ~14.1 GB resident. A/B against `TE_REPO=Qwen/Qwen3-VL-8B-Instruct-GGUF` if prompt adherence drifts — the TE is a fine-tune of the weights the official DiTs were trained against.
 
 ### Install & use
 
 ```bash
-sudo ./scripts/server/install-qwen-image-sdcpp.sh   # binary + ~19 GB of models into /opt/sdcpp (uncensored base + Turbo)
+sudo ./scripts/server/install-qwen-image-sdcpp.sh   # binary + ~20 GB of models into /opt/sdcpp (official base + Turbo)
 ```
 
 Then add the `qwen-image-2.1` and `qwen-image-2.1-turbo` entries to the gateway config (see [`config/gem12gpu.yaml`](config/gem12gpu.yaml)) and restart the gateway. `DOWNLOAD_BASE=0` / `DOWNLOAD_TURBO=0` skip either model's weights.
@@ -339,7 +339,7 @@ The script pins an sd.cpp release (`SDCPP_RELEASE`, or `latest` to track master)
 `qwen-image-2.1-turbo` is a distilled checkpoint of the official 7B DiT: **8 steps at CFG 1.0** with the model card's sigma schedule instead of 40 steps, so a 1024² image takes roughly a fifth of the time. It shares the text encoder, mmproj and VAE with the base model — only the diffusion file differs. The bundled entry uses **Q6_K_XL** (6.7 GB, LPIPS 0.050 against the bf16 Turbo; the card's recommended Q4_K_M is 4.2 GB at 0.153, Q8_0 is 7.6 GB at 0.036): ~13.3 GB resident.
 
 - Steps, CFG, sampler and sigmas come from the gateway command line. sd-server's OpenAI endpoints (`/v1/images/generations`, `/v1/images/edits`) only take `prompt`, `size` and `n` from the request, so Open WebUI and API clients cannot push Turbo off its schedule. In sd-server's own web UI keep steps at 8 and CFG at 1.0 — 20–40 steps or CFG > 1 degrade a distilled model.
-- Turbo keeps the official weights and is good enough for everyday generation and edits; the uncensored 40-step base is the quality reference (higher `--cfg-scale` for prompt adherence). The two share the single VRAM slot like any model pair — switching reloads sd-server. ComfyUI adds official-weights NVFP4 base workflows.
+- Turbo is good enough for everyday generation and edits; the 40-step base is the quality reference (higher `--cfg-scale` for prompt adherence). The two share the single VRAM slot like any model pair — switching reloads sd-server. ComfyUI adds official-weights NVFP4 base workflows.
 - Many edit references or 2048² need more VRAM; auto-fit then moves the text encoder to RAM. `DIFFUSION_QUANT=Q4_K_M TURBO_QUANT=Q4_K_M` frees ~2.5 GB for those cases.
 - Licence: Qwen Research License, non-commercial, like the base model.
 
@@ -462,7 +462,7 @@ The installers pin upstream versions (sd.cpp release, ComfyUI release + GGUF nod
 |---|---|---|
 | `llama` | `master`, rebuilt for the hardware chosen at install (`~/.config/llm-gateway/llama-hw-choice`, or `HW_CHOICE=`) | — |
 | `basalt` | newest Basalt release tarball (`uv sync` + regenerating `~/.config/llm-gateway/basalt-qwen-4-35b-a3b.json`, no sudo) | `BASALT_RELEASE`, `BASALT_CONTEXT` |
-| `sdcpp` | newest stable-diffusion.cpp release tag; rebuilds only when it changed | `SDCPP_RELEASE` |
+| `sdcpp` | newest stable-diffusion.cpp release tag; rebuilds only when it changed, skips model downloads (`SKIP_MODELS=1`) | `SDCPP_RELEASE` |
 | `comfyui` | newest ComfyUI release + ComfyUI-GGUF default branch | `COMFY_REF`, `GGUF_NODE_REF` |
 | `openwebui` | newest open-webui on PyPI; the service is restarted | `OPEN_WEBUI_VERSION` |
 

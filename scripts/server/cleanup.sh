@@ -47,15 +47,15 @@ while [ $# -gt 0 ]; do
 done
 [ -f "$CONFIG" ] || { echo "ERROR: config not found: $CONFIG (use --config)"; exit 1; }
 
+GATEWAY_USER="$(systemctl show -p User --value llm-gateway 2>/dev/null || true)"
+GATEWAY_USER="${GATEWAY_USER:-${SUDO_USER:-$(id -un)}}"
+GATEWAY_HOME="${GATEWAY_HOME:-$(getent passwd "$GATEWAY_USER" | cut -d: -f6)}"
+
 SDCPP_MODELS="${SDCPP_MODELS:-/opt/sdcpp/models}"
 BASALT_MODELS="${BASALT_MODELS:-${GATEWAY_HOME}/basalt/models}"
 EXL3_MODELS="${EXL3_MODELS:-/opt/exllamav3/models}"
 COMFY="${COMFY_DIR:-/opt/comfyui/ComfyUI}"
 COMFY_MODEL_DIRS=("${COMFY}/models/diffusion_models" "${COMFY}/models/text_encoders" "${COMFY}/models/vae")
-
-GATEWAY_USER="$(systemctl show -p User --value llm-gateway 2>/dev/null || true)"
-GATEWAY_USER="${GATEWAY_USER:-${SUDO_USER:-$(id -un)}}"
-GATEWAY_HOME="${GATEWAY_HOME:-$(getent passwd "$GATEWAY_USER" | cut -d: -f6)}"
 
 REFS="$(mktemp)"
 trap 'rm -f "$REFS"' EXIT

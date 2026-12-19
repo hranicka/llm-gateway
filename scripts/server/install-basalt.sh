@@ -85,7 +85,7 @@ print(tag, url)
 
 		# Stop any running Basalt server/engine owned by this user before overwriting binaries.
 		mapfile -t bpids < <(ps -u "$(id -u)" -eo pid=,args= | awk -v d="${BASALT_DIR}" '
-			$2 ~ ("^" d "/bin/basalt") || ($2 ~ /python/ && $0 ~ (d "/serve/server\\.py")) { print $1 }
+			$2 ~ ("^" d "/bin/basalt") || ($2 ~ /python/ && ($0 ~ (d "/serve/server\\.py") || ($2 ~ ("^" d "/\\.venv/bin/python") && $0 ~ /serve\\.server/))) { print $1 }
 		')
 		if [ "${#bpids[@]}" -gt 0 ]; then
 			echo " -> Stopping running Basalt process(es) (${bpids[*]})..."

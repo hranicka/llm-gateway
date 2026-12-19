@@ -155,7 +155,14 @@ gateway_auth_token() {
 GATEWAY_TOKEN="$(gateway_auth_token)"
 [ -n "$GATEWAY_TOKEN" ] || GATEWAY_TOKEN="sk-llm-gateway"
 
-OLD_SECRET="$(grep -s '^WEBUI_SECRET_KEY=' "$ENV_FILE" | cut -d= -f2-)"
+OLD_SECRET=""
+if [ -r "$ENV_FILE" ]; then
+	OLD_SECRET="$(sed -n 's/^WEBUI_SECRET_KEY=//p' "$ENV_FILE" | head -n1)"
+fi
+if [ -z "$OLD_SECRET" ] && [ -r "$SERVICE_FILE" ]; then
+	# Migration from older unit files that kept WEBUI_SECRET_KEY inline.
+	OLD_SECRET="$(sed -n 's/^Environment=WEBUI_SECRET_KEY=//p' "$SERVICE_FILE" | head -n1)"
+fi
 if [ -z "$OLD_SECRET" ] && [ -s "${VENV_DIR}/data/.webui_secret_key" ]; then
 	# Migration from the pre-EnvironmentFile layout.
 	OLD_SECRET="$(cat "${VENV_DIR}/data/.webui_secret_key")"

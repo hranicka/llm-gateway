@@ -45,7 +45,7 @@ update() {
 			HW_CHOICE="${HW_CHOICE:-}" "${SCRIPT_DIR}/install-llama.sh"
 			;;
 		basalt) BASALT_UPDATE=1 "${SCRIPT_DIR}/install-basalt.sh" ;;
-		sdcpp) sudo env SDCPP_RELEASE=latest "${SCRIPT_DIR}/install-qwen-image-sdcpp.sh" ;;
+		sdcpp) sudo env SDCPP_RELEASE=latest SKIP_MODELS=1 "${SCRIPT_DIR}/install-qwen-image-sdcpp.sh" ;;
 		comfyui) sudo env COMFY_REF=latest GGUF_NODE_REF=latest "${SCRIPT_DIR}/install-comfyui.sh" ;;
 		openwebui) sudo env OPEN_WEBUI_VERSION=latest "${SCRIPT_DIR}/install-open-webui.sh" ;;
 	esac

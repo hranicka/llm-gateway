@@ -8,16 +8,15 @@
 # config/gem12gpu.yaml to the gateway config — the gateway launches/kills
 # sd-server like llama-server and proxies its web UI at /app/<model>.
 #
-# Base 40-step model: installed by default as the uncensored fine-tune,
-# DIFFUSION_REPO=abenzerps/Qwen-Image-2.1-Uncensored-GGUF DIFFUSION_QUANT=Q6_K
-# (5.9 GB; also Q8_0 7.6 GB, Q5_K_M 5.2 GB, Q4_K_M 4.6 GB). Official weights:
+# Base 40-step model (official weights, unsloth GGUF): installed by default as
 # DIFFUSION_REPO=unsloth/Qwen-Image-2.1-GGUF DIFFUSION_QUANT=Q6_K_XL (6.7 GB;
-# Q4_K_M 4.2 GB, Q5_K_M 5.4 GB, Q8_0 7.6 GB), or leejet/Qwen-Image-2.1-GGUF
-# (Q4_0/Q6_K/Q8_0, underscore naming). Skip the base with DOWNLOAD_BASE=0.
+# Q4_K_M 4.2 GB, Q5_K_M 5.4 GB, Q8_0 7.6 GB). Alternative:
+# DIFFUSION_REPO=leejet/Qwen-Image-2.1-GGUF (Q4_0/Q6_K/Q8_0, underscore naming).
+# Skip the base with DOWNLOAD_BASE=0.
 # Turbo (8-step distilled, unsloth GGUF): installed by default as
 # TURBO_QUANT=Q6_K_XL (6.7 GB; Q4_K_M 4.2 GB, Q8_0 7.6 GB). Skip it with
-# DOWNLOAD_TURBO=0; point at another repo with TURBO_REPO. No uncensored
-# turbo DiT GGUF exists — the turbo always keeps official weights.
+# DOWNLOAD_TURBO=0; point at another repo with TURBO_REPO.
+# Set SKIP_MODELS=1 to only install/update sd-server (used by scripts/server/update.sh).
 # Prompt processor (text encoder + mmproj, shared by base and Turbo):
 # uncensored fine-tune by default, TE_REPO=HauhauCS/
 # Qwen3VL-8B-Uncensored-HauhauCS-Aggressive TE_QUANT=Q4_K_M (5.0 GB, own
@@ -32,8 +31,8 @@ BIN_DIR="${INSTALL_DIR}/bin"
 MODEL_DIR="${INSTALL_DIR}/models"
 SRC_DIR="${INSTALL_DIR}/src"
 CUDA_ARCH="${CUDA_ARCH:-120}"            # 5060 Ti = Blackwell sm_120
-DIFFUSION_REPO="${DIFFUSION_REPO:-abenzerps/Qwen-Image-2.1-Uncensored-GGUF}"
-DIFFUSION_QUANT="${DIFFUSION_QUANT:-Q6_K}"
+DIFFUSION_REPO="${DIFFUSION_REPO:-unsloth/Qwen-Image-2.1-GGUF}"
+DIFFUSION_QUANT="${DIFFUSION_QUANT:-Q6_K_XL}"
 TURBO_REPO="${TURBO_REPO:-unsloth/Qwen-Image-2.1-Turbo-GGUF}"
 TURBO_QUANT="${TURBO_QUANT:-Q6_K_XL}"
 TE_REPO="${TE_REPO:-HauhauCS/Qwen3VL-8B-Uncensored-HauhauCS-Aggressive}"
@@ -41,6 +40,7 @@ TE_QUANT="${TE_QUANT:-Q4_K_M}"
 MMPROJ_REPO="${MMPROJ_REPO:-${TE_REPO}}"
 DOWNLOAD_TURBO="${DOWNLOAD_TURBO:-1}"
 DOWNLOAD_BASE="${DOWNLOAD_BASE:-1}"
+SKIP_MODELS="${SKIP_MODELS:-0}"
 
 # Pinned upstream release (supply chain): both the prebuilt download and the
 # source build use this revision. SDCPP_RELEASE=latest (scripts/server/update.sh)
@@ -60,12 +60,12 @@ fi
 echo "======================================================"
 echo " Qwen-Image-2.1 via sd-server (stable-diffusion.cpp)"
 echo "------------------------------------------------------"
-echo " Installs to ${INSTALL_DIR} (binary + ~19 GB of models: uncensored"
+echo " Installs to ${INSTALL_DIR} (binary + ~20 GB of models: official"
 echo " 40-step base (${DIFFUSION_QUANT}) and official Turbo (${TURBO_QUANT})"
-echo " DiT + shared uncensored TE/mmproj/VAE)."
-echo " Resident set ≈ 12.5-13.3 GB (DiT + TE ${TE_QUANT} + mmproj + VAE) —"
+echo " DiT + shared TE/mmproj/VAE)."
+echo " Resident set ≈ 13.3 GB (DiT + TE ${TE_QUANT} + mmproj + VAE) —"
 echo " fully in 16 GB VRAM; skip either DiT with DOWNLOAD_BASE=0 /"
-echo " DOWNLOAD_TURBO=0."
+echo " DOWNLOAD_TURBO=0, or all downloads with SKIP_MODELS=1."
 echo "======================================================"
 echo
 
@@ -361,128 +361,139 @@ fetch_model() {
 	fi
 }
 
-# hf_resolve <repo> <grep -E pattern> <fallback> prints the exact filename of
-# the first file in the repo listing matching the pattern, so renames on
+# hf_resolve <repo> <grep -E pattern> <fallback> [exclude] prints the exact
+# filename of the first file in the repo listing matching the pattern (and not
+# matching the optional case-insensitive exclude regex), so renames on
 # HuggingFace don't 404 the install. Falls back to the last verified name
 # when the API is unreachable or nothing matches.
 hf_resolve() {
-	local repo="$1" pattern="$2" fallback="$3" resolved=""
+	local repo="$1" pattern="$2" fallback="$3" exclude="${4:-}" resolved=""
 	resolved="$(curl -fsSL "https://huggingface.co/api/models/${repo}" 2>/dev/null \
 		| grep -oE '"rfilename": *"[^"]+"' \
 		| cut -d'"' -f4 \
-		| grep -E "${pattern}" | head -n1 || true)"
+		| grep -E "${pattern}" \
+		| if [ -n "$exclude" ]; then grep -Eiv "${exclude}"; else cat; fi \
+		| head -n1 || true)"
 	echo "${resolved:-${fallback}}"
 }
 
-echo "[2/3] Downloading models to ${MODEL_DIR} (resumable)..."
+if [ "${SKIP_MODELS}" = "1" ]; then
+	echo "[2/3] Skipping model downloads (SKIP_MODELS=1)."
+	echo
+else
+	echo "[2/3] Downloading models to ${MODEL_DIR} (resumable)..."
 
-DIFFUSION_NAME=""
-if [ "${DOWNLOAD_BASE}" = "1" ]; then
-	DIFFUSION_NAME="$(hf_resolve "${DIFFUSION_REPO}" \
-		'qwen[-_]image[-_]2\.1-[^"]*'"${DIFFUSION_QUANT}"'\.gguf' \
-		"qwen-image-2.1-${DIFFUSION_QUANT}.gguf")"
+	DIFFUSION_NAME=""
+	if [ "${DOWNLOAD_BASE}" = "1" ]; then
+		DIFFUSION_NAME="$(hf_resolve "${DIFFUSION_REPO}" \
+			'qwen[-_]image[-_]2\.1-[^"]*'"${DIFFUSION_QUANT}"'\.gguf' \
+			"qwen-image-2.1-${DIFFUSION_QUANT}.gguf" \
+			'turbo')"
+		fetch_model \
+			"https://huggingface.co/${DIFFUSION_REPO}/resolve/main/${DIFFUSION_NAME}" \
+			"${MODEL_DIR}/${DIFFUSION_NAME}"
+	fi
+
+	# Optional: INT8 convrot safetensors — near-lossless quality, executed
+	# natively by sd.cpp but not faster than GGUF at 1024² (upstream PR #1857
+	# benchmark). Off by default (6.8 GB disk);
+	# enable with DOWNLOAD_INT8=1 and point the gateway config's
+	# --diffusion-model at qwen_image_2.1_int8_convrot.safetensors.
+	if [ "${DOWNLOAD_INT8:-0}" = "1" ]; then
+		fetch_model \
+			"https://huggingface.co/Comfy-Org/Qwen-Image-2.1/resolve/main/diffusion_models/qwen_image_2.1_int8_convrot.safetensors" \
+			"${MODEL_DIR}/qwen_image_2.1_int8_convrot.safetensors"
+	fi
+
+	# Turbo: 8-step distilled DiT (cfg 1.0, custom sigmas); reuses the text
+	# encoder, mmproj and VAE below.
+	TURBO_NAME=""
+	if [ "${DOWNLOAD_TURBO}" = "1" ]; then
+		TURBO_NAME="$(hf_resolve "${TURBO_REPO}" \
+			'qwen-image-2\.1-turbo-'"${TURBO_QUANT}"'\.gguf' \
+			"qwen-image-2.1-turbo-${TURBO_QUANT}.gguf")"
+		fetch_model \
+			"https://huggingface.co/${TURBO_REPO}/resolve/main/${TURBO_NAME}" \
+			"${MODEL_DIR}/${TURBO_NAME}"
+	fi
+
+	# Flag diffusion files left over from a previous repo/quant (e.g. after
+	# switching repos or quant tiers) so the user can reclaim the disk.
+	for f in "${MODEL_DIR}"/qwen*image*2.1-*.gguf; do
+		[ -e "$f" ] || continue
+		[ -n "${DIFFUSION_NAME}" ] && [ "$(basename "$f")" = "${DIFFUSION_NAME}" ] && continue
+		[ -n "${TURBO_NAME}" ] && [ "$(basename "$f")" = "${TURBO_NAME}" ] && continue
+		echo "  NOTE: $(basename "$f") is no longer referenced by the config — delete it to reclaim disk."
+	done
+
+	# ^-anchored so a repo's mmproj-<quant> file (official Q8_0, unsloth UD-*)
+	# can never match the TE pattern.
+	TE_NAME="$(hf_resolve "${TE_REPO}" \
+		'^[Qq]wen[^"]*'"${TE_QUANT}"'\.gguf$' \
+		"Qwen3VL-8B-Instruct-${TE_QUANT}.gguf")"
 	fetch_model \
-		"https://huggingface.co/${DIFFUSION_REPO}/resolve/main/${DIFFUSION_NAME}" \
-		"${MODEL_DIR}/${DIFFUSION_NAME}"
-fi
+		"https://huggingface.co/${TE_REPO}/resolve/main/${TE_NAME}" \
+		"${MODEL_DIR}/${TE_NAME}"
 
-# Optional: INT8 convrot safetensors — near-lossless quality, executed
-# natively by sd.cpp but not faster than GGUF at 1024² (upstream PR #1857
-# benchmark). Off by default (6.8 GB disk);
-# enable with DOWNLOAD_INT8=1 and point the gateway config's
-# --diffusion-model at qwen_image_2.1_int8_convrot.safetensors.
-if [ "${DOWNLOAD_INT8:-0}" = "1" ]; then
+	MMPROJ_NAME="$(hf_resolve "${MMPROJ_REPO}" \
+		'mmproj[^"]*-[Ff]16\.gguf$' \
+		'mmproj-Qwen3VL-8B-Instruct-F16.gguf')"
 	fetch_model \
-		"https://huggingface.co/Comfy-Org/Qwen-Image-2.1/resolve/main/diffusion_models/qwen_image_2.1_int8_convrot.safetensors" \
-		"${MODEL_DIR}/qwen_image_2.1_int8_convrot.safetensors"
-fi
+		"https://huggingface.co/${MMPROJ_REPO}/resolve/main/${MMPROJ_NAME}" \
+		"${MODEL_DIR}/${MMPROJ_NAME}"
 
-# Turbo: 8-step distilled DiT (cfg 1.0, custom sigmas); reuses the text
-# encoder, mmproj and VAE below.
-TURBO_NAME=""
-if [ "${DOWNLOAD_TURBO}" = "1" ]; then
-	TURBO_NAME="$(hf_resolve "${TURBO_REPO}" \
-		'qwen-image-2\.1-turbo-'"${TURBO_QUANT}"'\.gguf' \
-		"qwen-image-2.1-turbo-${TURBO_QUANT}.gguf")"
+	VAE_NAME="$(hf_resolve 'Comfy-Org/Qwen-Image-2.1' \
+		'vae/qwen_image_2\.1_vae_bf16\.safetensors' \
+		'vae/qwen_image_2.1_vae_bf16.safetensors')"
 	fetch_model \
-		"https://huggingface.co/${TURBO_REPO}/resolve/main/${TURBO_NAME}" \
-		"${MODEL_DIR}/${TURBO_NAME}"
+		"https://huggingface.co/Comfy-Org/Qwen-Image-2.1/resolve/main/${VAE_NAME}" \
+		"${MODEL_DIR}/$(basename "${VAE_NAME}")"
+	echo
 fi
-
-# Flag diffusion files left over from a previous repo/naming (e.g. after
-# switching leejet → abenzerps) so the user can reclaim the disk.
-for f in "${MODEL_DIR}"/qwen*image*2.1-*.gguf; do
-	[ -e "$f" ] || continue
-	[ -n "${DIFFUSION_NAME}" ] && [ "$(basename "$f")" = "${DIFFUSION_NAME}" ] && continue
-	[ -n "${TURBO_NAME}" ] && [ "$(basename "$f")" = "${TURBO_NAME}" ] && continue
-	echo "  NOTE: $(basename "$f") is no longer referenced by the config — delete it to reclaim disk."
-done
-
-# ^-anchored so a repo's mmproj-<quant> file (official Q8_0, unsloth UD-*)
-# can never match the TE pattern.
-TE_NAME="$(hf_resolve "${TE_REPO}" \
-	'^[Qq]wen[^"]*'"${TE_QUANT}"'\.gguf$' \
-	"Qwen3VL-8B-Instruct-${TE_QUANT}.gguf")"
-fetch_model \
-	"https://huggingface.co/${TE_REPO}/resolve/main/${TE_NAME}" \
-	"${MODEL_DIR}/${TE_NAME}"
-
-MMPROJ_NAME="$(hf_resolve "${MMPROJ_REPO}" \
-	'mmproj[^"]*-[Ff]16\.gguf$' \
-	'mmproj-Qwen3VL-8B-Instruct-F16.gguf')"
-fetch_model \
-	"https://huggingface.co/${MMPROJ_REPO}/resolve/main/${MMPROJ_NAME}" \
-	"${MODEL_DIR}/${MMPROJ_NAME}"
-
-VAE_NAME="$(hf_resolve 'Comfy-Org/Qwen-Image-2.1' \
-	'vae/qwen_image_2\.1_vae_bf16\.safetensors' \
-	'vae/qwen_image_2.1_vae_bf16.safetensors')"
-fetch_model \
-	"https://huggingface.co/Comfy-Org/Qwen-Image-2.1/resolve/main/${VAE_NAME}" \
-	"${MODEL_DIR}/$(basename "${VAE_NAME}")"
-echo
 
 # ── 3. Done — print the gateway config snippet ────────────────────────────────
 echo "[3/3] Done. Disk usage:"
 du -sh "$MODEL_DIR" "$BIN_DIR"
 df -h "$INSTALL_DIR" | tail -1
-echo
-echo "Add these models to the gateway config (see config/gem12gpu.yaml):"
-print_entry() {
-	local name="$1" file="$2"; shift 2
-	echo "  ${name}:"
-	echo "    kind: web"
-	echo "    image_chat: true"
-	echo "    command: |"
-	echo "      ${BIN_DIR}/sd-server"
-	echo "      --diffusion-model ${MODEL_DIR}/${file}"
-	echo "      --llm ${MODEL_DIR}/${TE_NAME}"
-	echo "      --llm_vision ${MODEL_DIR}/${MMPROJ_NAME}"
-	echo "      --vae ${MODEL_DIR}/$(basename "${VAE_NAME}")"
-	echo "      --fa --sage-attn --model-args qwen_image_2_1_prefix_cache_type=f16"
-	echo "      --cfg-scale 1.0 --sampling-method euler"
-	for line in "$@"; do echo "      ${line}"; done
-	echo "      --listen-ip 127.0.0.1 --listen-port 1235"
-	echo "    host: 127.0.0.1:1235"
-	echo "    health_endpoint: /"
-	echo "    ready_timeout: 30m"
-}
-FIRST_MODEL=""
-if [ -n "${TURBO_NAME}" ]; then
-	print_entry qwen-image-2.1-turbo "${TURBO_NAME}" \
-		"--sigmas 1.0,0.978453,0.95418,0.926626,0.89508,0.845148,0.704534,0.414568,0.0" \
-		"--steps 8 --width 1024 --height 1024"
-	FIRST_MODEL="qwen-image-2.1-turbo"
+if [ "${SKIP_MODELS}" != "1" ]; then
+	echo
+	echo "Add these models to the gateway config (see config/gem12gpu.yaml):"
+	print_entry() {
+		local name="$1" file="$2"; shift 2
+		echo "  ${name}:"
+		echo "    kind: web"
+		echo "    image_chat: true"
+		echo "    command: |"
+		echo "      ${BIN_DIR}/sd-server"
+		echo "      --diffusion-model ${MODEL_DIR}/${file}"
+		echo "      --llm ${MODEL_DIR}/${TE_NAME}"
+		echo "      --llm_vision ${MODEL_DIR}/${MMPROJ_NAME}"
+		echo "      --vae ${MODEL_DIR}/$(basename "${VAE_NAME}")"
+		echo "      --fa --sage-attn --model-args qwen_image_2_1_prefix_cache_type=f16"
+		echo "      --cfg-scale 1.0 --sampling-method euler"
+		for line in "$@"; do echo "      ${line}"; done
+		echo "      --listen-ip 127.0.0.1 --listen-port 1235"
+		echo "    host: 127.0.0.1:1235"
+		echo "    health_endpoint: /"
+		echo "    ready_timeout: 30m"
+	}
+	FIRST_MODEL=""
+	if [ -n "${TURBO_NAME}" ]; then
+		print_entry qwen-image-2.1-turbo "${TURBO_NAME}" \
+			"--sigmas 1.0,0.978453,0.95418,0.926626,0.89508,0.845148,0.704534,0.414568,0.0" \
+			"--steps 8 --width 1024 --height 1024"
+		FIRST_MODEL="qwen-image-2.1-turbo"
+	fi
+	if [ -n "${DIFFUSION_NAME}" ]; then
+		print_entry qwen-image-2.1 "${DIFFUSION_NAME}" "--steps 40 --width 1024 --height 1024"
+		FIRST_MODEL="${FIRST_MODEL:-qwen-image-2.1}"
+	fi
+	echo
+	echo "Then restart the gateway and open:"
+	echo "  Web UI: http://<gateway-host>:1234/  → click '${FIRST_MODEL}'"
+	echo "  API:    POST /v1/images/generations  {\"model\": \"${FIRST_MODEL}\", \"prompt\": \"...\"}"
+	echo
+	echo "Editing is on: --llm_vision loads the mmproj. Steps, cfg and sampler come"
+	echo "from the command line (the OpenAI endpoints only take prompt/size/n). sd.cpp"
+	echo "auto-fit moves the text encoder to RAM when a larger quant or 2048 px needs VRAM."
 fi
-if [ -n "${DIFFUSION_NAME}" ]; then
-	print_entry qwen-image-2.1 "${DIFFUSION_NAME}" "--steps 40 --width 1024 --height 1024"
-	FIRST_MODEL="${FIRST_MODEL:-qwen-image-2.1}"
-fi
-echo
-echo "Then restart the gateway and open:"
-echo "  Web UI: http://<gateway-host>:1234/  → click '${FIRST_MODEL}'"
-echo "  API:    POST /v1/images/generations  {\"model\": \"${FIRST_MODEL}\", \"prompt\": \"...\"}"
-echo
-echo "Editing is on: --llm_vision loads the mmproj. Steps, cfg and sampler come"
-echo "from the command line (the OpenAI endpoints only take prompt/size/n). sd.cpp"
-echo "auto-fit moves the text encoder to RAM when a larger quant or 2048 px needs VRAM."
