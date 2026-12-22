@@ -11,6 +11,15 @@
     "instruct": ":off",
     "vision": ":low"
   },
+  "network-gem12/muse-glimmer-1.5-30b": {
+    "maxParallel": 1,
+    "scout": ":low",
+    "planner": ":xhigh",
+    "reviewer": ":high",
+    "worker": "inherit",
+    "instruct": ":low",
+    "vision": "network-gem12/qwen-4-35b-a3b:low"
+  },
   "openrouter": {
     "scout": "openrouter/~z-ai/glm-flash-latest:low",
     "planner": "openrouter/~z-ai/glm-flash-latest:max",

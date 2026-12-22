@@ -31,7 +31,7 @@ scripts/client/install-omp.sh, scripts/client/install-opencode.sh — sync confi
 scripts/client/install-claude.sh — syncs config/claude (CLAUDE.md, agents, model settings) into ~/.claude; never touches credentials
 scripts/client/install-antigravity.sh — installs config/antigravity/plugins/opencode-delegation into ~/.gemini/config/plugins/opencode-delegation/ and migrates any older loose global install
 config/antigravity/   — Antigravity opencode-delegation plugin (stdio MCP server with healthcheck & usage log, skill, and always-on rule)
-config/pi/agent/      — Pi config: models.json, settings.json, subagent-roles.json, extensions/ (subagent, memory, restore, vision), agents/, prompts/
+config/pi/agent/      — Pi config: models.json, settings.json, subagent-roles.json, extensions/ (subagent, memory, restore, vision), agents/, prompts/ (incl. glimmer-orchestrate.md)
 scripts/server/update.sh     — re-runs installed backends' installers in "latest" mode (llama, basalt, sdcpp, comfyui, openwebui)
 scripts/server/cleanup.sh    — dry-run/--apply removal of model downloads the config and ComfyUI workflows no longer reference
 .github/workflows/ci.yml — CI: lint, vet, test, build

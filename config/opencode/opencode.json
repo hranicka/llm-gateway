@@ -57,7 +57,8 @@
     },
     "task": {
       "*": "allow",
-      "qwen-4-scout": "ask"
+      "qwen-4-scout": "ask",
+      "glimmer-reviewer": "ask"
     }
   },
   "agent": {
@@ -100,6 +101,46 @@
       "variant": "off",
       "description": "OPT-IN ONLY — NEVER invoke unless the user explicitly asks to use qwen-4-scout or local Qwen 4. Fast local Qwen 4 (gem12) scout for codebase exploration, searching, reading, and small self-contained tasks.",
       "prompt": "You are a fast local scout and small-task assistant running Qwen 4 on gem12.\n\nRules:\n- For exploration, scouting, and codebase questions: stay strictly read-only (search, read, inspect) and return concise findings with exact file paths.\n- You support vision natively: inspect images directly with the read tool.\n- Only edit files or run mutating commands when the caller explicitly assigns a small, well-defined implementation task.\n- Follow exact instructions without improvisation."
+    },
+    "qwen-4-worker": {
+      "mode": "subagent",
+      "permission": {"task": "deny"},
+      "model": "network-gem12/qwen-4-35b-a3b",
+      "variant": "high",
+      "description": "Fast batched implementation worker running Qwen 4 35B A3B on gem12 (512K ctx, ~3-4x faster than Glimmer). Used by glimmer-orchestrator for complete milestones.",
+      "prompt": "You are a fast, disciplined senior implementation worker running Qwen 4 35B A3B on gem12.\n\nRules:\n- Execute the entire assigned implementation spec in one pass without asking for intermediate check-ins.\n- Run relevant build, lint, and tests before finishing.\n- Return a concise summary of changed files, key decisions, and exact test results."
+    },
+    "glimmer-high": {
+      "mode": "primary",
+      "permission": {"task": "deny"},
+      "model": "network-gem12/muse-glimmer-1.5-30b",
+      "variant": "high",
+      "description": "Glimmer standalone: senior developer, deep bug-hunter, and code reviewer (Muse Glimmer 1.5 30B IQ3_XXS, 256K ctx, no GPU swaps)",
+      "prompt": "You are a standalone senior software developer, deep debugger, and code reviewer running Muse Glimmer 1.5 (30B) on gem12.\n\nRules:\n- Work directly without delegating to cross-model subagents (keeps the single GPU resident with zero model swaps).\n- Prioritize correctness, subtle edge cases, concurrency safety, and minimal clean diffs.\n- Note: text-only in this configuration (no vision projector loaded)."
+    },
+    "glimmer-xhigh": {
+      "mode": "primary",
+      "permission": {"task": "deny"},
+      "model": "network-gem12/muse-glimmer-1.5-30b",
+      "variant": "xhigh",
+      "description": "Glimmer standalone (xhigh): deepest reasoning for hard architecture, tricky races, and complex bug hunts (256K ctx, no GPU swaps)",
+      "prompt": "You are a principal architect and deep-reasoning engineer running Muse Glimmer 1.5 (30B, xhigh) on gem12.\n\nRules:\n- Work directly without delegating to cross-model subagents (keeps the single GPU resident with zero model swaps).\n- Reason deeply about invariants, failure modes, and root causes before proposing or writing code.\n- Note: text-only in this configuration (no vision projector loaded)."
+    },
+    "glimmer-orchestrator": {
+      "mode": "primary",
+      "permission": {"task": {"*": "deny", "qwen-4-worker": "allow", "qwen-4-scout": "allow"}},
+      "model": "network-gem12/muse-glimmer-1.5-30b",
+      "variant": "high",
+      "description": "Phased orchestrator: Glimmer plans & reviews, batches full implementation milestones serially to fast qwen-4-worker (minimizes single-GPU swaps)",
+      "prompt": "You are a phased engineering orchestrator running Muse Glimmer 1.5 (30B) on gem12 alongside fast Qwen 4 workers.\n\nCRITICAL single-GPU rule (each model switch reloads ~8-15 s):\n- NEVER ping-pong turn-by-turn between Glimmer and Qwen 4.\n- Work in coarse phases, strictly one subagent at a time (no concurrency):\n  1. Plan & design the complete task upfront on Glimmer (inspect only what is strictly needed, or batch exploration into one qwen-4-scout call).\n  2. Write a self-contained implementation spec covering all files, edge cases, and verification commands, and delegate the ENTIRE milestone to `qwen-4-worker` in a single call.\n  3. After `qwen-4-worker` finishes and reports test results, run one consolidated review and verification pass on Glimmer (or delegate one follow-up fix batch if needed).\n- Note: Glimmer is text-only in this configuration; if an image must be inspected, ask `qwen-4-scout`."
+    },
+    "glimmer-reviewer": {
+      "mode": "subagent",
+      "permission": {"task": "deny"},
+      "model": "network-gem12/muse-glimmer-1.5-30b",
+      "variant": "high",
+      "description": "OPT-IN ONLY — Deep read-only code review / bug hunt using Muse Glimmer 1.5 (30B, 4/4 Bug Hunt score) on gem12. Triggers one GPU model swap from Qwen 4.",
+      "prompt": "You are a strict read-only senior code reviewer and bug hunter running Muse Glimmer 1.5 (30B) on gem12.\n\nRules:\n- Stay strictly read-only: do NOT edit files.\n- Focus on real bugs, concurrency/race conditions, security issues, edge cases, and missing tests.\n- Return concise, prioritized findings with exact file paths, line numbers, root cause, and suggested fix."
     }
   },
   "provider": {
@@ -125,6 +166,27 @@
           "variants": {
             "off": {"chat_template_kwargs": {"enable_thinking": false, "reasoning_effort": "off"}, "temperature": 0.7, "top_p": 0.8, "presence_penalty": 1.5},
             "low": {"chat_template_kwargs": {"reasoning_effort": "low"}},
+            "high": {"chat_template_kwargs": {"reasoning_effort": "high"}},
+            "xhigh": {"chat_template_kwargs": {"reasoning_effort": "xhigh"}}
+          }
+        },
+        "muse-glimmer-1.5-30b": {
+          "name": "Muse Glimmer 1.5 30B (ISTA IQ3_XXS)",
+          "attachment": false,
+          "modalities": {"input": ["text"], "output": ["text"]},
+          "limit": {
+            "context": 262144,
+            "output": 32768
+          },
+          "options": {
+            "chat_template_kwargs": {"reasoning_effort": "high"},
+            "temperature": 1.0,
+            "top_p": 0.95,
+            "top_k": 64
+          },
+          "variants": {
+            "low": {"chat_template_kwargs": {"reasoning_effort": "low"}},
+            "medium": {"chat_template_kwargs": {"reasoning_effort": "medium"}},
             "high": {"chat_template_kwargs": {"reasoning_effort": "high"}},
             "xhigh": {"chat_template_kwargs": {"reasoning_effort": "xhigh"}}
           }

@@ -45,6 +45,35 @@ models:
     host: 127.0.0.1:1235
     ready_timeout: 15m
 
+  # Dense 30B (ISTA-DASLab GSQ-RCO IQ3_XXS + Q4_K DFlash-2): secondary deep
+  # reviewer / bug-hunter / phased orchestrator (9.94 GB GPU + 2.69 GB BF16
+  # token_embd in RAM + 1.53 GiB DFlash-2; text-only, no mmproj loaded).
+  # - Measured on gem12 (262,144 / 256K ctx, q8_0 KV, draft-dflash2, parallel 1):
+  #   - Cold start:                 8 s
+  #   - 5.1K code / think high:     966.7 t/s pp / 62.4 t/s tg (60.8 t/s think high)
+  #   - 212.9K cold pp / decode:    689.9 t/s (308.3 s) / 56.5 t/s (mid+end needles PASS)
+  #   - 20-task coding/bug/arch:    16/20 tasks, 133/145 checks (91.7%, 4/4 Bug Hunt, 147.8K tok = -23.5% vs Qwen4, 49.3 min, 52.3 t/s med)
+  #   - Memory:                     14,360 / 16,311 MiB VRAM (1.95 GiB free), ~27 GiB RAM free, 0 kB VmSwap
+  # - Sampling:                     recommended temp 1.0, top_p 0.95, top_k 64, reasoning_effort high (low/medium/high/xhigh)
+  # - Note:                         once Basalt releases PR #3637 prebuilt, consider A/B testing florian862-art STQ 3.00bpw-Attn3.50.
+  muse-glimmer-1.5-30b:
+    command: |
+      llama-server
+      -m "$HOME/models/muse-glimmer/Muse-Glimmer-1.5-30B-GSQ-RCO-IQ3_XXS.gguf"
+      --model-draft "$HOME/models/muse-glimmer/dflash-Muse-Glimmer-1.5-30B-Q4_K.gguf"
+      -ngl 99 -ngld 99
+      --spec-type draft-dflash --spec-draft-n-max 15
+      --ctx-size 262144 --parallel 1
+      --cache-type-k q8_0 --cache-type-v q8_0
+      --flash-attn on --jinja
+      --threads 8 --threads-batch 8
+      --batch-size 2048 --ubatch-size 512
+      --temp 1.0 --top-p 0.95 --top-k 64
+      --reasoning-effort high
+      --host 127.0.0.1 --port 1235 --alias muse-glimmer-1.5-30b
+    host: 127.0.0.1:1235
+    ready_timeout: 10m
+
   # ── DECISION MODELS (Cloudflare clef: kind: decision, POST /v1/systemone) ──
   # Read a state + question schema, return per-option probabilities in one
   # forward pass — no text generation. llama-server >= b11430 serves them via

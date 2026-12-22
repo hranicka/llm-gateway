@@ -292,7 +292,27 @@ It unpacks Basalt (`v0.8.0+`, `.venv` via `uv sync`), ensures CUDA 13 `libcublas
 | **Vision (640×360 OCR+shapes+math)** | **PASS in `1.203 s`** (`315.2 t/s`, `+6 MiB` VRAM) | **PASS in `1.184 s`** (`319.9 t/s`, `+10 MiB` VRAM) | **PASS in `1.133 s`** (`304.1 t/s`, `+10 MiB` VRAM) | PASS in `1.990 s` (`140.7 t/s`) | — |
 | **20-Task Coding/Bug/Arch (`high`)** | — | — | **`15 / 20` (`135 / 145`, `93.1%`, `15.6 m`, `224.1 t/s` med)** | `14 / 20` (`128 / 145`, `88.3%`, `20.4 m`) | `13 / 20` (`108 / 141`, `76.6%`, `19.1 m`) |
 
-- **Why `512K` (`524,288`) + `max-running: 1` is the default on `gem12`:** Switching from Strata to Basalt `NVFP4` gives `~3.2×–3.75×` faster cold prefill (`488.8K` prefill finishes in `70.3 s` vs `105.1 s` for `231.4K` on Strata), `+25–39%` faster decode, GPU `--vision dynamic` (plus video), `+4.8 pp` higher coding accuracy (`93.1%` vs `88.3%`), and `512K` context with `~3.5 GiB` RAM headroom and `0 kB` swap (`384K` frees an extra `~1.1 GiB` RAM if needed via `BASALT_CONTEXT=393216`). Testing `--max-running 2` (measured at `384K`) dropped VRAM experts (`63% → 58%`), slowed solo prefill `-31%` (`2,663 t/s`) and vision `3.3×` (`3.88 s`), yielded **lower** aggregate decode across 2× 4K agents (`167.4 t/s` total vs `~188–191 t/s` serially at `max-running: 1`), and pushed `550 MiB` `VmSwap` (`+650 MiB` OS swap) during mixed `96K + 4K` concurrency — so `max-running: 1` and serial client subagent rules remain in force.
+- **Why `512K` (`524,288`) + `max-running: 1` is the default on `gem12`:** Switching from Strata to Basalt `NVFP4` gives `~3.2×–3.75×` faster cold prefill (`488.8K` prefill finishes in `70.3 s` vs `105.1 s` for `231.4K` on Strata), `+25–39%` faster decode, GPU `--vision dynamic` (plus video), `+4.8 pp` higher coding accuracy (`93.1%` vs `88.3%`), and `512K` context with `~3.5 GiB` RAM headroom and `0 kB` swap (`384K` frees an extra `~1.1 GiB` RAM if needed via `BASALT_CONTEXT=393216`; `700K` / `716,800` also fits via `basalt --gpu-plan` with `~3.3 GB` spare RAM, while `1M` exceeds 32 GB RAM at `--kv int8`). Testing `--max-running 2` (measured at `384K`) dropped VRAM experts (`63% → 58%`), slowed solo prefill `-31%` (`2,663 t/s`) and vision `3.3×` (`3.88 s`), yielded **lower** aggregate decode across 2× 4K agents (`167.4 t/s` total vs `~188–191 t/s` serially at `max-running: 1`), and pushed `550 MiB` `VmSwap` (`+650 MiB` OS swap) during mixed `96K + 4K` concurrency — so `max-running: 1` and serial client subagent rules remain in force.
+
+### Secondary model on `gem12`: `muse-glimmer-1.5-30b` (`llama-server`, `256K` `q8_0` KV)
+
+[`ISTA-DASLab/Muse-Glimmer-1.5-30B-GSQ-RCO-GGUF`](https://huggingface.co/ISTA-DASLab/Muse-Glimmer-1.5-30B-GSQ-RCO-GGUF) (`IQ3_XXS`, `9.94 GB` GPU + `2.69 GB` BF16 `token_embd` in RAM + `dflash-Muse-Glimmer-1.5-30B-Q4_K.gguf` `1.53 GiB`, text-only) runs alongside `qwen-4-35b-a3b` on `gem12` via `llama-server` for deep code review, bug hunting, and phased orchestration (`~/models/muse-glimmer/`).
+
+| Metric (`gem12`, `--kv int8`/`q8_0`, `0` swap) | `qwen-4-35b-a3b` (Basalt `512K`) | `muse-glimmer-1.5-30b` (`llama.cpp` `256K`) |
+|---|---|---|
+| **VRAM / RAM free / `VmSwap`** | `15,268 MiB` / `3.5–3.7 GiB` / `0 kB` | `14,360 MiB` / `27.0 GiB` / `0 kB` |
+| **Cold start** | ~15–20 s | `8 s` |
+| **5K code prefill / decode** | `3,408.7 t/s` / `185.2 t/s` | `966.7 t/s` / `62.4 t/s` |
+| **Think `high` decode** | `203.3 t/s` | `60.8 t/s` (DFlash-2) |
+| **Long cold prefill / decode** | `7,002.5 t/s` (`489K`) / `132.5 t/s` | `689.9 t/s` (`213K`, `308 s`) / `56.5 t/s` |
+| **20-task coding/bug/arch (`high`)** | `15/20` (`135/145` = `93.1%`, `15.6 m`, `193.3K` tok) | `16/20` (`133/145` = `91.7%`, `49.3 m`, `147.8K` tok) |
+| **Bug Hunt (`B1–B4`)** | `3/4` (`19/20`) | `4/4` (`20/20`) |
+
+- **Three client workflow modes** (`config/opencode/opencode.json`, `config/pi/agent/`, `config/omp/agent/models.yml`, `config/dsh/profiles/web/cordis.patch.yml`):
+  1. **Qwen4 standalone (default):** `qwen-4-35b-a3b#high` (`512K`, vision, fastest daily driver; opt-in `glimmer-reviewer` subagent in OpenCode triggers one deep review swap).
+  2. **Phased orchestrator:** OpenCode `glimmer-orchestrator` / Pi prompt `glimmer-orchestrate.md` — Glimmer plans & reviews, delegating complete batched implementation milestones serially to fast `qwen-4-worker` (`2` swaps total instead of turn-by-turn ping-pong).
+  3. **Glimmer standalone:** OpenCode `glimmer-high` / `glimmer-xhigh` (or selecting `muse-glimmer-1.5-30b` in Pi/OMP/DSH) — zero GPU swaps, `256K` context, `low`/`medium`/`high`/`xhigh` (no `off` mode).
+- **Watchlist:** Once Basalt publishes a prebuilt release including PR `#3637`, consider A/B testing `florian862-art/Muse-Glimmer-1.5-30B-STQ-Basalt` (`3.00bpw-Attn3.50`) for faster prefill/decode and GPU vision.
 
 ### Installation notes for vLLM
 

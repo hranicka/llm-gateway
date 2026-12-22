@@ -24,4 +24,22 @@ providers:
           supportsReasoningEffort: true
           supportsReasoningParams: true
           thinkingFormat: qwen
+      - id: muse-glimmer-1.5-30b
+        name: Muse Glimmer 1.5 30B (ISTA IQ3_XXS)
+        reasoning: true
+        contextWindow: 262144
+        maxTokens: 32768
+        cost: { input: 0.04, output: 0.5, cacheRead: 0.005, cacheWrite: 0 }
+        input: [text]
+        timeout: 1800
+        thinking:
+          mode: effort
+          # Muse Glimmer 1.5 template accepts low/medium/high/xhigh (no off mode).
+          efforts: [low, medium, high, xhigh]
+          defaultLevel: high
+          requiresEffort: false
+        compat:
+          supportsReasoningEffort: true
+          supportsReasoningParams: true
+          thinkingFormat: chat-template
 
