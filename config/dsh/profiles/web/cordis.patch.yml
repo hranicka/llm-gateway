@@ -54,9 +54,9 @@
               xhigh: xhigh
           - id: muse-glimmer-1.5-30b
             name: Muse Glimmer 1.5 30B (ISTA IQ3_XXS)
-            contextWindow: 262144
+            contextWindow: 393216
             maxTokens: 32768
-            input: [ text ]
+            input: [ text, image ]
             reasoningEfforts:
               low: low
               medium: medium

@@ -60,7 +60,8 @@
             "max": null
           },
           "input": [
-            "text"
+            "text",
+            "image"
           ],
           "cost": {
             "input": 0.04,
@@ -68,7 +69,7 @@
             "cacheRead": 0.005,
             "cacheWrite": 0
           },
-          "contextWindow": 262144,
+          "contextWindow": 393216,
           "maxTokens": 32768
         }
       ]
