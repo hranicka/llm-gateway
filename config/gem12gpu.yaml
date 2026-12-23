@@ -1,5 +1,5 @@
 host: 0.0.0.0:1234
-debug: true
+debug: false
 # Bearer token for API clients; browsers use /app/<name>?token=<value> once.
 # Empty disables auth — trusted-LAN only (see README "Security").
 auth_token: ""
@@ -33,7 +33,7 @@ models:
   #   - 20-task coding/bug/arch A/B (240K): 15/20 tasks, 135/145 checks (93.1%, 15.6 min, 224.1 t/s median; beat Strata GSQ-RCO-Q4_K_S 128/145 = 88.3%)
   #   - Memory budget (~15.3 GiB VRAM, 3,536–3,743 MiB RAM avail, 0 kB VmSwap, 0 MiB OS swap delta):
   #     10.5 GiB (62%) experts in VRAM + 6.4 GiB (38%) in RAM (0.0 GiB SSD); --kv-resident 24576 + --ple-io direct;
-  #     conversation cache (4096 MiB RAM + 12288 MiB disk, 512 MiB free floor). max-running=2 tested net slower (167.4 t/s agg at 384K)
+  #     conversation cache (4096 MiB RAM, 0 MiB disk to avoid QLC NVMe wear — Qwen4 prefills 100K in ~15-20 s). max-running=2 tested net slower (167.4 t/s agg at 384K)
   #     and triggered 550 MiB VmSwap on mixed 96K+4K runs, so max-running stays 1.
   # - API parity: handles /v1/chat/completions, /v1/messages, /v1/responses, tools, images/video,
   #   and reasoning_effort (xhigh/high/low/off) with default high.
