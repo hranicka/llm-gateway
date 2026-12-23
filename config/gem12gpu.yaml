@@ -45,36 +45,24 @@ models:
     host: 127.0.0.1:1235
     ready_timeout: 15m
 
-  # Dense 30B (ISTA-DASLab GSQ-RCO IQ3_XXS + Q4_K DFlash-2 + Q8_0 mmproj on CPU): secondary deep
-  # reviewer / bug-hunter / phased orchestrator (9.94 GB GPU + 2.69 GB BF16
-  # token_embd in RAM + 1.53 GiB DFlash-2 + 1.91 GiB mmproj in RAM via --no-mmproj-offload).
-  # - Measured on gem12 (262,144 / 256K baseline; bumped to 393,216 / 384K — ~+0.86 GiB q8_0 KV,
-  #   still ~1.05 GiB VRAM free and ~24 GiB RAM free, 0 kB VmSwap):
-  #   - Cold start:                 8 s (text-only)
-  #   - 5.1K code / think high:     966.7 t/s pp / 62.4 t/s tg (60.8 t/s think high)
-  #   - 212.9K cold pp / decode:    689.9 t/s (308.3 s) / 56.5 t/s (mid+end needles PASS)
-  #   - 20-task coding/bug/arch:    16/20 tasks, 133/145 checks (91.7%, 4/4 Bug Hunt, 147.8K tok = -23.5% vs Qwen4, 49.3 min, 52.3 t/s med)
-  #   - Sampling:                   recommended temp 1.0, top_p 0.95, top_k 64, reasoning_effort high (low/medium/high/xhigh)
-  # - Note:                         once Basalt releases PR #3637 prebuilt, consider A/B testing florian862-art STQ 3.00bpw-Attn3.50.
+  # Dense 30B (florian862-art STQ 3.00bpw-Attn3.50 + DFlash-2 + GPU dynamic vision + FFmpeg 6 video):
+  # secondary deep reviewer / bug-hunter / phased orchestrator via Basalt v0.11.0 (PR #3637).
+  # - SHA-256 verified: 5331df43e820378e271b54d5f964c0a4f6859ce45cc21c9a21c9a3fdf40182ed
+  # - Measured on gem12 (245,760 / 240K ctx, --kv int8, --spec 16, --vision dynamic, --vram-reserve-mib 128):
+  #   - Cold start:                 7 s
+  #   - Prose / 5.1K / think high:  103.0 / 109.4 / 127.9 t/s tg (1,248.5 t/s 5.1K pp)
+  #   - 212.9K cold pp / decode:    812.9 t/s (261.9 s) / 78.8 t/s (mid+end needles PASS)
+  #   - 212.9K -> 5.1K -> Resume:   212,874/212,916 cached (99.98% hit) in 3.04 s wall
+  #   - GPU vision:                 3.895 s wall (100.1 t/s, 0 MiB leak, OCR+shapes PASS)
+  #   - 20-task coding/bug/arch:    16/20 tasks, 141/145 checks (97.2%, 4/4 Bug Hunt, 150.0K tok, 27.4 min, 102.9 t/s med)
+  #   - Memory:                     14,262-15,358 / 16,311 MiB VRAM, 23.8-26.3 GiB RAM free, 0 kB VmSwap
   muse-glimmer-1.5-30b:
     command: |
-      llama-server
-      -m "$HOME/models/muse-glimmer/Muse-Glimmer-1.5-30B-GSQ-RCO-IQ3_XXS.gguf"
-      --model-draft "$HOME/models/muse-glimmer/dflash-Muse-Glimmer-1.5-30B-Q4_K.gguf"
-      --mmproj "$HOME/models/muse-glimmer/mmproj-Muse-Glimmer-1.5-30B-Q8_0.gguf" --no-mmproj-offload
-      --image-max-tokens 4096
-      -ngl 99 -ngld 99
-      --spec-type draft-dflash --spec-draft-n-max 15
-      --ctx-size 393216 --parallel 1
-      --cache-type-k q8_0 --cache-type-v q8_0
-      --flash-attn on --jinja
-      --threads 8 --threads-batch 8
-      --batch-size 2048 --ubatch-size 512
-      --temp 1.0 --top-p 0.95 --top-k 64
-      --reasoning-effort high
-      --host 127.0.0.1 --port 1235 --alias muse-glimmer-1.5-30b
+      export LD_LIBRARY_PATH="$HOME/basalt/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}";
+      exec "$HOME/basalt/bin/basalt" serve
+      --config "$HOME/.config/llm-gateway/basalt-muse-glimmer-1.5-30b.json"
     host: 127.0.0.1:1235
-    ready_timeout: 10m
+    ready_timeout: 15m
 
   # ── DECISION MODELS (Cloudflare clef: kind: decision, POST /v1/systemone) ──
   # Read a state + question schema, return per-option probabilities in one
